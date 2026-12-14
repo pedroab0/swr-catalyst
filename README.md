@@ -5,7 +5,7 @@
 **A lightweight, type-safe library for effortless data mutations with SWR**
 
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.0-blue)](https://www.typescriptlang.org/)
 [![Bundle Size](https://img.shields.io/bundlephobia/minzip/swr-catalyst)](https://bundlephobia.com/package/swr-catalyst)
 [![npm version](https://img.shields.io/npm/v/swr-catalyst?color=115%252C197%252C52)](https://www.npmjs.com/package/swr-catalyst)
 [![npm downloads](https://img.shields.io/npm/dy/swr-catalyst)](https://www.npmjs.com/package/swr-catalyst)

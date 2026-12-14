@@ -6,6 +6,24 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Versioned `AGENTS.md` agent guide and `docs/` documentation (`docs/ci-cd.md`, `docs/testing-and-coverage.md`)
+- Explicit `types` condition in `package.json` `exports["."]` for modern TypeScript module resolution
+- Vitest JUnit XML reporter output (`test-results/junit.xml`) in CI wired to `codecov/test-results-action`
+
+### Changed
+
+- Migrated linting/formatting from Ultracite to native Biome (`biome.json`) with a Dependabot autofix workflow
+- Expanded `npm run typecheck` to check both root `tsconfig.json` and `examples/demo/tsconfig.json`
+- Aligned `.editorconfig` with Biome defaults and updated `.gitignore`, `.size-limit.md`, and README TypeScript badge (`7.0`)
+
+### Fixed
+
+- Updated demo MSW worker initialization (`onUnhandledRequest` → `onUnhandledFrame`) for MSW v3 compatibility
+
+## [0.3.2] - 2026-10-13
+
+### Added
+
 - Complete interactive Demo App showcasing `swr-catalyst` capabilities:
   - Domain-based architecture with separated features (todos, scenario, timeline, cache, core)
   - Interactive components: Action Timeline, Cache Viewer, Cache Diff Viewer, Error Inspector, Scenario Presets, and Tour Overlay
