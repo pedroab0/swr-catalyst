@@ -68,7 +68,6 @@ export async function mutateByGroup<T = unknown>(
   scopedMutate: ScopedMutator = mutate
 ): Promise<void> {
   const groups = Array.isArray(group) ? group : [group];
-  const hasNewData = newData !== undefined;
 
   try {
     const matches = (key: Arguments) => {
@@ -81,7 +80,7 @@ export async function mutateByGroup<T = unknown>(
       return;
     }
 
-    await scopedMutate(matches, hasNewData ? () => newData : undefined, {
+    await scopedMutate(matches, () => newData, {
       ...options,
       revalidate: options?.revalidate ?? false,
     });

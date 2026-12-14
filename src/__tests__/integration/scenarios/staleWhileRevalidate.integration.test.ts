@@ -136,28 +136,21 @@ describe("stale-while-revalidate", () => {
     expect(frames).not.toContain(undefined);
   });
 
-  it("should clear without refetching when mutateById gets revalidate: false", async () => {
+  it.each([
+    {
+      name: "mutateById with revalidate: false",
+      run: (mutate: ScopedMutator) =>
+        mutateById("list", undefined, { revalidate: false }, mutate),
+    },
+    {
+      name: "resetCache",
+      run: (mutate: ScopedMutator) => resetCache(null, mutate),
+    },
+  ])("should clear without refetching: $name", async ({ run }) => {
     const { getFetchCount, result } = await setup(slowRefetch);
 
     await act(async () => {
-      await mutateById(
-        "list",
-        undefined,
-        { revalidate: false },
-        result.current.mutate
-      );
-      await wait(20);
-    });
-
-    expect(result.current.data).toBeUndefined();
-    expect(getFetchCount()).toBe(1);
-  });
-
-  it("should clear without refetching when resetCache gets no options", async () => {
-    const { getFetchCount, result } = await setup(slowRefetch);
-
-    await act(async () => {
-      await resetCache(null, result.current.mutate);
+      await run(result.current.mutate);
       await wait(20);
     });
 
