@@ -18,16 +18,22 @@
   "license": "MIT",
   "author": "Pedro Barbosa (https://github.com/pedroab0)",
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/swr-catalyst.js",
-      "require": "./dist/swr-catalyst.umd.cjs"
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/swr-catalyst.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/swr-catalyst.umd.cjs"
+      }
     }
   },
   "main": "./dist/swr-catalyst.umd.cjs",
   "module": "./dist/swr-catalyst.js",
-  "types": "./dist/index.d.ts",
+  "types": "./dist/index.d.mts",
   "files": [
     "dist"
   ],

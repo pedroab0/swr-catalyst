@@ -21,7 +21,21 @@ export default defineConfig({
       },
     },
   },
-  plugins: [dts()],
+  plugins: [
+    dts({
+      exclude: [
+        "src/**/*.test.ts",
+        "src/**/*.test.tsx",
+        "src/**/*.spec.ts",
+        "src/**/*.spec.tsx",
+        "src/__tests__/**",
+      ],
+      outDirs: [
+        { dir: "dist", moduleFormat: "esm" },
+        { dir: "dist", moduleFormat: "cjs" },
+      ],
+    }),
+  ],
   resolve: {
     alias: {
       "@": resolve(import.meta.dirname, "./src"),

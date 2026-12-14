@@ -7,7 +7,8 @@ All notable changes to this project will be documented in this file.
 ### Added
 
 - Versioned `AGENTS.md` agent guide and `docs/` documentation (`docs/ci-cd.md`, `docs/testing-and-coverage.md`)
-- Explicit `types` condition in `package.json` `exports["."]` for modern TypeScript module resolution
+- Separate ESM (`.d.mts`) and CJS (`.d.cts`) `types` conditions in `package.json` `exports["."]` for `node16`/`nodenext` compatibility, plus `"sideEffects": false`
+- Public re-exports for `CreateFunction`, `UpdateFunction`, and `DeleteFunction` types from the package entrypoint
 - Vitest JUnit XML reporter output (`test-results/junit.xml`) in CI wired to `codecov/test-results-action`
 
 ### Changed
@@ -15,9 +16,13 @@ All notable changes to this project will be documented in this file.
 - Migrated linting/formatting from Ultracite to native Biome (`biome.json`) with a Dependabot autofix workflow
 - Expanded `npm run typecheck` to check both root `tsconfig.json` and `examples/demo/tsconfig.json`
 - Aligned `.editorconfig` with Biome defaults and updated `.gitignore`, `.size-limit.md`, and README TypeScript badge (`7.0`)
+- Excluded test declaration files (`*.test.d.*`, `__tests__/**`) from `dist/` builds
 
 ### Fixed
 
+- Serialized structured `SWRKey` objects with `unstable_serialize` in `swrGetCache` so real SWR `Map` lookups, optimistic updates, and rollbacks work as expected
+- Moved `applyOptimisticUpdate` inside `try/catch/finally` in `useSWRCreate`, `useSWRUpdate`, and `useSWRDelete` so thrown optimistic updaters reset `isMutating` and populate `error`
+- Decoupled `useSWRCreate`'s `key` parameter (`SWRKey`) from the mutation payload generic `TData`
 - Updated demo MSW worker initialization (`onUnhandledRequest` → `onUnhandledFrame`) for MSW v3 compatibility
 
 ## [0.3.2] - 2026-10-13
