@@ -63,6 +63,18 @@ describe("createMutationError", () => {
       expect(error.context.id).toBe("abc-123");
     });
 
+    it("should include numeric id 0 in the error message", () => {
+      const originalError = new Error("Not found");
+      const error = createMutationError("update", testKey, originalError, {
+        id: 0,
+      });
+
+      expect(error.message).toBe(
+        'Failed to update resource "todos" with ID 0. Not found'
+      );
+      expect(error.context.id).toBe(0);
+    });
+
     it("should create error without id", () => {
       const originalError = new Error("Failed");
       const error = createMutationError("update", testKey, originalError, {

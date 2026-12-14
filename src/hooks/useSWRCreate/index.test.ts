@@ -361,4 +361,106 @@ describe("useSWRCreate", () => {
     });
     expect(mutate).toHaveBeenCalledWith(stringKey, undefined, undefined);
   });
+
+  it("should keep trigger reference stable across renders with inline callbacks", () => {
+    const testKey: SWRKey = { data: "/api/test", id: "test-key" };
+
+    const { result, rerender } = renderHook(
+      ({ suffix }: { suffix: string }) =>
+        useSWRCreate(
+          testKey,
+          async (data: { title: string }) => ({
+            title: `${data.title}-${suffix}`,
+          }),
+          {
+            optimisticUpdate: (current: unknown[] | undefined, data) => [
+              ...(current ?? []),
+              data,
+            ],
+          }
+        ),
+      { initialProps: { suffix: "v1" } }
+    );
+
+    const firstTrigger = result.current.trigger;
+    rerender({ suffix: "v2" });
+
+    expect(result.current.trigger).toBe(firstTrigger);
+  });
+
+  it("should still revalidate cache when component unmounts mid-mutation", async () => {
+    let resolveCreate!: (value: unknown) => void;
+    const createFn = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveCreate = resolve;
+        })
+    );
+    const testKey: SWRKey = { data: "/api/test", id: "test-key" };
+
+    const { result, unmount } = renderHook(() =>
+      useSWRCreate(testKey, createFn)
+    );
+
+    let returnedData: unknown;
+    await act(async () => {
+      const promise = result.current.trigger({ title: "New" });
+      unmount();
+      resolveCreate({ id: 1, title: "New" });
+      returnedData = await promise;
+    });
+
+    expect(returnedData).toEqual({ id: 1, title: "New" });
+    expect(mutate).toHaveBeenCalledWith(testKey, undefined, undefined);
+  });
+
+  it("should not rollback optimistic update if revalidation fails after mutation succeeds", async () => {
+    const createFn = vi.fn().mockResolvedValue({ id: 1, title: "Saved" });
+    const testKey: SWRKey = { data: "/api/test", id: "test-key" };
+    const originalData = [{ id: 0, title: "Old" }];
+
+    cacheGet.mockReturnValue({ data: originalData });
+    mutate
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("GET revalidation failed"));
+
+    const { result } = renderHook(() =>
+      useSWRCreate(testKey, createFn, {
+        optimisticUpdate: (current: unknown[] | undefined, newData) => [
+          ...(current ?? []),
+          newData,
+        ],
+        rollbackOnError: true,
+      })
+    );
+
+    await act(async () => {
+      await expect(result.current.trigger({ title: "Saved" })).rejects.toThrow(
+        "GET revalidation failed"
+      );
+    });
+
+    expect(result.current.isMutating).toBe(false);
+    expect(mutate).toHaveBeenCalledTimes(2);
+    expect(mutate).not.toHaveBeenCalledWith(testKey, originalData, false);
+  });
+
+  it("should execute mutation without touching cache when key is null", async () => {
+    const createFn = vi.fn().mockResolvedValue({ id: 1 });
+
+    const { result } = renderHook(() =>
+      useSWRCreate(null, createFn, {
+        optimisticUpdate: () => [],
+      })
+    );
+
+    let returned: unknown;
+    await act(async () => {
+      returned = await result.current.trigger({ title: "No key" });
+    });
+
+    expect(returned).toEqual({ id: 1 });
+    expect(createFn).toHaveBeenCalledTimes(1);
+    expect(mutate).not.toHaveBeenCalled();
+  });
 });

@@ -50,9 +50,10 @@ export function createMutationError(
 ): MutationError {
   const resource = stableKey?.id || "unknown";
 
-  const idPart = additionalContext?.id
-    ? ` with ID ${additionalContext.id}`
-    : "";
+  const idPart =
+    additionalContext?.id !== undefined
+      ? ` with ID ${additionalContext.id}`
+      : "";
 
   const message = `Failed to ${operation} resource "${resource}"${idPart}. ${
     err instanceof Error ? err.message : String(err)

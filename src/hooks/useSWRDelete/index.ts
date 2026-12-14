@@ -1,17 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useSWRConfig } from "swr";
+import { useCallback, useEffect, useRef } from "react";
 
 import type { MutateOptions, SWRKey } from "@/types";
 import type { DeleteFunction } from "./types";
 
-import { swrMutate } from "@/utils";
-import {
-  applyOptimisticUpdate,
-  createMutationError,
-  rollbackOptimisticUpdate,
-} from "../shared/helpers";
-
-import { useStableKey } from "../useStableKey";
+import { useSWRMutationBase } from "../shared";
 
 /**
  * A hook for deleting data with SWR cache management and optimistic updates.
@@ -114,82 +106,26 @@ export function useSWRDelete<TCache = unknown, TError = Error>(
   deleteFunction: DeleteFunction,
   options: MutateOptions<TCache, string | number> = {}
 ) {
-  const { cache, mutate } = useSWRConfig();
-  const { optimisticUpdate, rollbackOnError = true } = options;
+  const { error, execute, isMutating } = useSWRMutationBase<
+    string | number,
+    TCache,
+    TError
+  >("delete", key, options);
 
-  const [isMutating, setIsMutating] = useState(false);
-  const [error, setError] = useState<TError | null>(null);
-
-  const isMountedRef = useRef<boolean>(true);
-
-  const stableKey = useStableKey(key);
+  const deleteFnRef = useRef(deleteFunction);
 
   useEffect(() => {
-    isMountedRef.current = true;
-
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
+    deleteFnRef.current = deleteFunction;
+  });
 
   const trigger = useCallback(
-    async (id: string | number) => {
-      if (!isMountedRef.current) {
-        return;
-      }
-
-      setIsMutating(true);
-      setError(null);
-
-      let originalData: TCache | undefined;
-      let didApplyOptimisticUpdate = false;
-
-      try {
-        if (optimisticUpdate) {
-          originalData = await applyOptimisticUpdate(cache, mutate, stableKey, {
-            data: id,
-            optimisticUpdateFn: optimisticUpdate,
-          });
-          didApplyOptimisticUpdate = true;
-        }
-
-        const result = await deleteFunction(id);
-
-        if (!isMountedRef.current) {
-          return result;
-        }
-
-        await swrMutate(mutate, stableKey);
-
-        return result;
-      } catch (err) {
-        if (rollbackOnError && didApplyOptimisticUpdate) {
-          await rollbackOptimisticUpdate(mutate, stableKey, originalData);
-        }
-
-        const mutationError = createMutationError("delete", stableKey, err, {
-          id,
-        });
-
-        if (isMountedRef.current) {
-          setError(mutationError as TError);
-        }
-
-        throw mutationError;
-      } finally {
-        if (isMountedRef.current) {
-          setIsMutating(false);
-        }
-      }
-    },
-    [
-      stableKey,
-      deleteFunction,
-      mutate,
-      cache,
-      optimisticUpdate,
-      rollbackOnError,
-    ]
+    (id: string | number) =>
+      execute({
+        additionalContext: { id },
+        mutationFn: () => deleteFnRef.current(id),
+        optimisticPayload: id,
+      }),
+    [execute]
   );
 
   return {

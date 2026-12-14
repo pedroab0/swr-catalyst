@@ -1,17 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useSWRConfig } from "swr";
+import { useCallback, useEffect, useRef } from "react";
 
 import type { MutateOptions, SWRKey } from "@/types";
 import type { UpdateFunction } from "./types";
 
-import { swrMutate } from "@/utils";
-import {
-  applyOptimisticUpdate,
-  createMutationError,
-  rollbackOptimisticUpdate,
-} from "../shared/helpers";
-
-import { useStableKey } from "../useStableKey";
+import { useSWRMutationBase } from "../shared";
 
 /**
  * A hook for updating existing data with SWR cache management and optimistic updates.
@@ -129,83 +121,26 @@ export function useSWRUpdate<TData = unknown, TCache = unknown, TError = Error>(
   updateFunction: UpdateFunction<TData>,
   options: MutateOptions<TCache, { id: string | number; data: TData }> = {}
 ) {
-  const { cache, mutate } = useSWRConfig();
-  const { optimisticUpdate, rollbackOnError = true } = options;
+  const { error, execute, isMutating } = useSWRMutationBase<
+    { id: string | number; data: TData },
+    TCache,
+    TError
+  >("update", key, options);
 
-  const [isMutating, setIsMutating] = useState(false);
-  const [error, setError] = useState<TError | null>(null);
-
-  const isMountedRef = useRef<boolean>(true);
-
-  const stableKey = useStableKey(key);
+  const updateFnRef = useRef(updateFunction);
 
   useEffect(() => {
-    isMountedRef.current = true;
-
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
+    updateFnRef.current = updateFunction;
+  });
 
   const trigger = useCallback(
-    async (id: string | number, data: TData) => {
-      if (!isMountedRef.current) {
-        return;
-      }
-
-      setIsMutating(true);
-      setError(null);
-
-      let originalData: TCache | undefined;
-      let didApplyOptimisticUpdate = false;
-
-      try {
-        if (optimisticUpdate) {
-          originalData = await applyOptimisticUpdate(cache, mutate, stableKey, {
-            data: { data, id },
-            optimisticUpdateFn: optimisticUpdate,
-          });
-          didApplyOptimisticUpdate = true;
-        }
-
-        const newData = await updateFunction(id, data);
-
-        if (!isMountedRef.current) {
-          return newData;
-        }
-
-        await swrMutate(mutate, stableKey);
-
-        return newData;
-      } catch (err) {
-        if (rollbackOnError && didApplyOptimisticUpdate) {
-          await rollbackOptimisticUpdate(mutate, stableKey, originalData);
-        }
-
-        const mutationError = createMutationError("update", stableKey, err, {
-          data,
-          id,
-        });
-
-        if (isMountedRef.current) {
-          setError(mutationError as TError);
-        }
-
-        throw mutationError;
-      } finally {
-        if (isMountedRef.current) {
-          setIsMutating(false);
-        }
-      }
-    },
-    [
-      stableKey,
-      updateFunction,
-      mutate,
-      cache,
-      optimisticUpdate,
-      rollbackOnError,
-    ]
+    (id: string | number, data: TData) =>
+      execute({
+        additionalContext: { data, id },
+        mutationFn: () => updateFnRef.current(id, data),
+        optimisticPayload: { data, id },
+      }),
+    [execute]
   );
 
   return {
