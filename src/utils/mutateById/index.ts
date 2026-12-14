@@ -1,9 +1,10 @@
-import type { MutatorOptions, ScopedMutator } from "swr";
+import type { Arguments, MutatorOptions, ScopedMutator } from "swr";
 import { mutate } from "swr";
 
 import { MutationError } from "@/errors";
 
 import { extractSWRKey } from "../extractSWRKey";
+import { isRevalidateOnly } from "../isRevalidateOnly";
 
 /**
  * Mutates all SWR cache entries that match one or more resource IDs.
@@ -65,17 +66,20 @@ export async function mutateById<T = unknown>(
   const hasNewData = newData !== undefined;
 
   try {
-    await scopedMutate(
-      (cacheKey) => {
-        const extractedKey = extractSWRKey(cacheKey);
-        return extractedKey ? idList.includes(extractedKey.id) : false;
-      },
-      hasNewData ? () => newData : undefined,
-      {
-        ...options,
-        revalidate: options?.revalidate ?? !hasNewData,
-      }
-    );
+    const matches = (cacheKey: Arguments) => {
+      const extractedKey = extractSWRKey(cacheKey);
+      return extractedKey ? idList.includes(extractedKey.id) : false;
+    };
+
+    if (isRevalidateOnly(newData, options)) {
+      await scopedMutate(matches);
+      return;
+    }
+
+    await scopedMutate(matches, hasNewData ? () => newData : undefined, {
+      ...options,
+      revalidate: options?.revalidate ?? false,
+    });
   } catch (error) {
     throw new MutationError(
       `Failed to mutate cache by ID(s): ${idList.join(", ")}. ${

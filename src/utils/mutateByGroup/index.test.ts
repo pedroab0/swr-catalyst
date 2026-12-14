@@ -57,11 +57,10 @@ describe("mutateByGroup", () => {
     }
   );
 
-  it("should preserve computed revalidate when options.revalidate is undefined", async () => {
+  it("should revalidate without a data argument when options.revalidate is undefined", async () => {
     await mutateByGroup("group-1", undefined, { revalidate: undefined });
 
-    const options = (mutate as any).mock.calls[0][2];
-    expect(options.revalidate).toBe(true);
+    expect(mutate).toHaveBeenCalledWith(expect.any(Function));
   });
 
   it("should use custom scopedMutate when provided", async () => {

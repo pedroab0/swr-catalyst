@@ -2,6 +2,8 @@ import type { MutatorOptions, ScopedMutator } from "swr";
 
 import type { SWRKey } from "@/types";
 
+import { isRevalidateOnly } from "../isRevalidateOnly";
+
 /**
  * Type-safe wrapper around SWR's mutate function that handles structured SWRKey objects.
  *
@@ -56,5 +58,9 @@ export function swrMutate<TData = unknown>(
     return Promise.resolve(undefined);
   }
 
-  return mutate(key as unknown as Parameters<ScopedMutator>[0], data, options);
+  const cacheKey = key as unknown as Parameters<ScopedMutator>[0];
+
+  return isRevalidateOnly(data, options)
+    ? mutate(cacheKey)
+    : mutate(cacheKey, data, options);
 }

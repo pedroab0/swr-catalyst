@@ -21,7 +21,17 @@ describe("swrMutate", () => {
 
     await swrMutate(mockMutate as any, key);
 
-    expect(mockMutate).toHaveBeenCalledWith(key, undefined, undefined);
+    expect(mockMutate).toHaveBeenCalledWith(key);
+  });
+
+  it("should keep cached data with `true` and clear it with `false`", async () => {
+    const mockMutate = vi.fn().mockResolvedValue(undefined);
+    const key: SWRKey = { data: "/api/todos", id: "todos" };
+
+    await swrMutate(mockMutate as any, key, undefined, true);
+    await swrMutate(mockMutate as any, key, undefined, false);
+
+    expect(mockMutate.mock.calls).toEqual([[key], [key, undefined, false]]);
   });
 
   it("should support MutatorOptions object as fourth argument", async () => {

@@ -44,7 +44,8 @@ async function revertOptimisticCache(params: {
     return;
   }
 
-  await swrMutate(params.mutate, params.stableKey);
+  // Refetch runs in the background; SWR reports its errors through `useSWR`.
+  swrMutate(params.mutate, params.stableKey);
 }
 
 /**
@@ -172,7 +173,8 @@ export function useSWRMutationBase<
         const result = await runMutationWithRollback(params);
 
         if (stableKey) {
-          await swrMutate(mutate, stableKey);
+          // Refetch runs in the background: the write already succeeded.
+          swrMutate(mutate, stableKey);
         }
 
         return result;
