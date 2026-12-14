@@ -159,4 +159,56 @@ describe("useStableKey", () => {
 
     expect(result.current).not.toBe(firstResult);
   });
+
+  it("accepts falsy non-nullish data values like 0 and false", () => {
+    const { result: zeroResult } = renderHook(() =>
+      useStableKey({ data: 0, id: "page" })
+    );
+    expect(zeroResult.current).toEqual({ data: 0, id: "page" });
+
+    const { result: falseResult } = renderHook(() =>
+      useStableKey({ data: false, id: "flag" })
+    );
+    expect(falseResult.current).toEqual({ data: false, id: "flag" });
+  });
+
+  it("omits group property when group is undefined", () => {
+    const { result } = renderHook(() =>
+      useStableKey({ data: "/api/todos", id: "todos" })
+    );
+
+    expect(result.current).not.toBeNull();
+    expect("group" in (result.current as object)).toBe(false);
+  });
+
+  it("detects id, group, and valid/null transitions", () => {
+    const { result, rerender } = renderHook(
+      ({ key }: { key: { data: string; group?: string; id: string } | null }) =>
+        useStableKey(key),
+      {
+        initialProps: {
+          key: { data: "/api/a", group: "g1", id: "a" } as {
+            data: string;
+            group?: string;
+            id: string;
+          } | null,
+        },
+      }
+    );
+
+    const first = result.current;
+
+    rerender({ key: { data: "/api/a", group: "g2", id: "a" } });
+    expect(result.current).not.toBe(first);
+    expect(result.current?.group).toBe("g2");
+
+    rerender({ key: { data: "/api/a", group: "g2", id: "b" } });
+    expect(result.current?.id).toBe("b");
+
+    rerender({ key: null });
+    expect(result.current).toBeNull();
+
+    rerender({ key: { data: "/api/a", id: "b" } });
+    expect(result.current).toEqual({ data: "/api/a", id: "b" });
+  });
 });

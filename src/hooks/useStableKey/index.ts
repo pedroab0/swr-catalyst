@@ -1,90 +1,76 @@
-import { useRef } from "react";
+import { useState } from "react";
 
 import type { SWRKey } from "@/types";
 
 import { deepEqual } from "./utils";
+import { isNullish } from "./utils/isNullish";
+
+/**
+ * Normalizes an `SWRKey` by validating `id` and `data` and omitting `group` when `undefined`.
+ *
+ * @template T - Type of the `data` property
+ * @param key - Input SWR key or `null`
+ * @returns Normalized key object, or `null` when `key`, `id`, or `data` is missing/empty
+ */
+function normalizeKey<T>(key: SWRKey<T> | null): SWRKey<T> | null {
+  if (!key) {
+    return null;
+  }
+
+  const { id, group, data } = key;
+
+  if (!id || isNullish(data) || data === "") {
+    return null;
+  }
+
+  return (
+    group !== undefined ? { data, group, id } : { data, id }
+  ) as SWRKey<T>;
+}
+
+/**
+ * Checks whether two normalized `SWRKey` values are structurally equal.
+ *
+ * @template T - Type of the `data` property
+ * @param a - Previous normalized key
+ * @param b - Next normalized key
+ * @returns `true` if `id`, `group`, and deeply compared `data` all match
+ */
+function isSameSWRKey<T>(a: SWRKey<T> | null, b: SWRKey<T> | null): boolean {
+  if (a === b) {
+    return true;
+  }
+
+  if (!(a && b)) {
+    return false;
+  }
+
+  return a.id === b.id && a.group === b.group && deepEqual(a.data, b.data);
+}
 
 /**
  * Creates a stable reference for SWR keys to prevent unnecessary re-renders.
  *
- * This hook memoizes the SWR key based on its individual properties (id, group, data)
- * using deep equality comparison. This ensures that the key object remains stable
- * across renders when its properties haven't changed by value, not just by reference.
- *
- * **Key Feature:** Handles object data with deep comparison, so you don't need to
- * wrap complex data in `useMemo` yourself. The hook automatically detects when the
- * actual values change vs when only the object reference changes.
+ * This hook memoizes the SWR key based on its individual properties (`id`, `group`, `data`)
+ * using structural deep equality comparison, keeping object identity stable across renders
+ * when values have not changed.
  *
  * @template T - The type of the data property in the SWR key
  *
- * @param key - The SWR key object to stabilize, or null if not ready
+ * @param key - The SWR key object to stabilize, or `null` if not ready
  *
- * @returns A memoized SWR key with stable reference, or null if key is null or invalid
- *
- * @example
- * // Works with primitive data (string URLs)
- * const { trigger } = useSWRCreate(
- *   { id: 'todos', data: '/api/todos' },
- *   createTodo
- * );
- *
- * @example
- * // Also works with object data - no useMemo needed!
- * function TodoList({ userId }: { userId: number }) {
- *   const { trigger } = useSWRCreate(
- *     // This is now safe! Hook handles object comparison
- *     { id: 'todos', data: { url: '/api/todos', userId } },
- *     createTodo
- *   );
- * }
- *
- * @example
- * // Stable reference even with dynamic query params
- * function FilteredList({ filter }: { filter: string }) {
- *   const { trigger } = useSWRCreate(
- *     // Hook detects when filter value changes, not just object reference
- *     { id: 'todos', data: { url: '/api/todos', params: { filter } } },
- *     createTodo
- *   );
- * }
- *
- * @remarks
- * - Uses deep equality comparison via JSON serialization for object data
- * - Falls back to reference equality for non-serializable values
- * - Small performance cost (~1ms) for deep comparison on each render
- * - This hook is used internally by all mutation hooks (useSWRCreate, useSWRUpdate, useSWRDelete)
+ * @returns A memoized SWR key with stable reference, or `null` if key is `null` or invalid
  */
 export function useStableKey<T = unknown>(
   key: SWRKey<T> | null
 ): SWRKey<T> | null {
-  const id = key?.id;
-  const group = key?.group;
-  const data = key?.data;
+  const normalized = normalizeKey(key);
+  const [stableKey, setStableKey] = useState<SWRKey<T> | null>(normalized);
 
-  const stableKeyRef = useRef<SWRKey<T> | null>(null);
-
-  if (!key) {
-    stableKeyRef.current = null;
-
-    return stableKeyRef.current;
+  if (!isSameSWRKey(stableKey, normalized)) {
+    setStableKey(normalized);
+    return normalized;
   }
 
-  if (!(id && data)) {
-    stableKeyRef.current = null;
-
-    return stableKeyRef.current;
-  }
-
-  const currentKey = stableKeyRef.current;
-
-  if (
-    !currentKey ||
-    currentKey.id !== id ||
-    currentKey.group !== group ||
-    !deepEqual(currentKey.data, data)
-  ) {
-    stableKeyRef.current = { data, group, id } as SWRKey<T>;
-  }
-
-  return stableKeyRef.current;
+  return stableKey;
 }
