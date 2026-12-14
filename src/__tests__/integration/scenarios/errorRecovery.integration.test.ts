@@ -230,6 +230,8 @@ describe("Error Recovery Scenarios - Integration Tests", () => {
 
       expect(result.current.update.error?.message).toContain("Update failed");
       expect(result.current.update.isMutating).toBe(false);
+      expect(result.current.swr.data).toEqual(originalData);
+      expect(result.current.swr.data?.[0]?.title).toBe(originalTitle);
     });
   });
 
