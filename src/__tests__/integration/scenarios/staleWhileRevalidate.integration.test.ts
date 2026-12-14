@@ -164,4 +164,16 @@ describe("stale-while-revalidate", () => {
     expect(result.current.data).toBeUndefined();
     expect(getFetchCount()).toBe(1);
   });
+
+  it("should clear and refetch when resetCache gets revalidate: true", async () => {
+    const { frames, getFetchCount, result } = await setup(slowRefetch);
+
+    await act(async () => {
+      await resetCache(null, result.current.mutate, { revalidate: true });
+    });
+    await waitFor(() => expect(result.current.data).toEqual(["a", "b"]));
+
+    expect(frames).toContain(undefined);
+    expect(getFetchCount()).toBe(2);
+  });
 });

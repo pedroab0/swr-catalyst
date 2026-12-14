@@ -47,6 +47,12 @@ describe("resetCache", () => {
     expect(revalidate).toBe(false);
   });
 
+  it("should clear and refetch when options.revalidate is true", async () => {
+    await resetCache(null, undefined, { revalidate: true });
+
+    expect(mutate).toHaveBeenCalledWith(expect.any(Function), undefined, true);
+  });
+
   it("should clear all keys if preservedKeys is null", async () => {
     await resetCache(null);
     const filter = (mutate as any).mock.calls[0][0];

@@ -20,6 +20,8 @@ type CacheKeyInput = string | string[] | null | undefined;
  *   - `null` or `undefined`: Clear all cache entries (default)
  * @param scopedMutate - Optional scoped `mutate` function from `useSWRConfig()` for custom
  *   `<SWRConfig provider={...}>` caches (defaults to SWR's global `mutate`)
+ * @param options - Optional reset options:
+ *   - `revalidate`: Whether to refetch mounted keys after clearing them (default: `false`)
  *
  * @returns Promise that resolves when the cache reset is complete
  * @throws {MutationError} Throws if the cache reset operation fails
@@ -42,6 +44,11 @@ type CacheKeyInput = string | string[] | null | undefined;
  * await resetCache(publicKeys);
  *
  * @example
+ * // Switch tenant: update the session first, because the refetch uses the current one
+ * await updateSession({ companyId });
+ * await resetCache(["me", "userCompanies"], undefined, { revalidate: true });
+ *
+ * @example
  * // Testing: Reset cache between test cases
  * afterEach(async () => {
  *   await resetCache();
@@ -50,13 +57,15 @@ type CacheKeyInput = string | string[] | null | undefined;
  * @remarks
  * - Uses `extractSWRKey` to parse and match serialized cache keys
  * - Only structured keys (with `id` field) can be preserved; other keys are always cleared
- * - The reset operation does not trigger revalidation (third parameter is false)
+ * - Data is always cleared first, so data from a previous user or tenant never stays on screen
+ * - Without `{ revalidate: true }`, mounted components stay empty until something refetches them
  * - Consider the performance impact when clearing large caches
  * - Use with caution in production - this affects all SWR caches in the application
  */
 export const resetCache = async (
   preservedKeys?: CacheKeyInput,
-  scopedMutate: ScopedMutator = mutate
+  scopedMutate: ScopedMutator = mutate,
+  options: { revalidate?: boolean } = {}
 ) => {
   let keys: string[] | null;
   if (Array.isArray(preservedKeys)) {
@@ -79,7 +88,7 @@ export const resetCache = async (
         return extracted ? !(keys as string[]).includes(extracted.id) : true;
       },
       undefined,
-      false
+      options.revalidate ?? false
     );
   } catch (error) {
     throw new MutationError(
