@@ -3,6 +3,44 @@ import type {
   MutationErrorContext,
 } from "./types";
 
+const NETWORK_CODE_RE =
+  /^(?:ECONN(?:ABORTED|REFUSED|RESET)|ENOTFOUND|ERR_NETWORK|ETIMEDOUT)$/;
+const NETWORK_MSG_RE = /fetch|network|timeout|load failed/i;
+const VALIDATION_CODE_RE = /^(?:VALIDATION_ERROR|UNPROCESSABLE_ENTITY)$/;
+const VALIDATION_MSG_RE = /validation|invalid|required|must (?:be|have)/i;
+const VALIDATION_IGNORE_RE = /authentication required|invalid json/i;
+
+/**
+ * Safely serializes an unknown `originalError` value for `MutationError.toJSON()`.
+ *
+ * - `Error` instances become `{ message, name, stack }`
+ * - Primitives and JSON-serializable plain objects are preserved as-is
+ * - Non-serializable objects (e.g. circular references) fall back to `String(value)`
+ *
+ * @param originalError - Underlying error value attached to a `MutationError`
+ * @returns JSON-compatible representation of `originalError`
+ */
+function serializeOriginalError(originalError: unknown): unknown {
+  if (originalError instanceof Error) {
+    return {
+      message: originalError.message,
+      name: originalError.name,
+      stack: originalError.stack,
+    };
+  }
+
+  if (originalError !== null && typeof originalError === "object") {
+    try {
+      JSON.stringify(originalError);
+      return originalError;
+    } catch {
+      return String(originalError);
+    }
+  }
+
+  return originalError;
+}
+
 /**
  * Custom error class for mutation operations.
  * Provides consistent error handling with context across all hooks and utilities.
@@ -17,24 +55,7 @@ export class MutationError extends Error {
    *
    * @param message - Human-readable error message describing what failed
    * @param context - Contextual information about the mutation operation
-   * @param context.operation - Type of mutation: 'create', 'update', or 'delete'
-   * @param context.key - The SWR cache key that was being mutated
-   * @param context.data - The data that was being sent (for create/update)
-   * @param context.id - The ID of the resource (for update/delete)
-   * @param context.timestamp - When the error occurred (milliseconds since epoch)
    * @param originalError - The underlying error that caused the mutation to fail
-   *
-   * @example
-   * throw new MutationError(
-   *   'Failed to create todo',
-   *   {
-   *     operation: 'create',
-   *     key: { id: 'todos', data: '/api/todos' },
-   *     data: { title: 'New todo' },
-   *     timestamp: Date.now()
-   *   },
-   *   new Error('Network request failed')
-   * );
    */
   constructor(
     message: string,
@@ -56,18 +77,7 @@ export class MutationError extends Error {
   /**
    * Returns a user-friendly error message suitable for displaying in UI.
    *
-   * Converts technical operation names to user-friendly verbs and includes
-   * the resource name from the cache key.
-   *
-   * @returns A formatted error message like "Failed to add todos. Please try again."
-   *
-   * @example
-   * const error = new MutationError(
-   *   'Failed to create resource "todos"',
-   *   { operation: 'create', key: { id: 'todos' }, timestamp: Date.now() },
-   *   originalErr
-   * );
-   * console.log(error.getUserMessage()); // "Failed to add todos. Please try again."
+   * @returns A formatted error message like `"Failed to add todos. Please try again."`
    */
   getUserMessage(): string {
     const { operation, key } = this.context;
@@ -85,38 +95,14 @@ export class MutationError extends Error {
   /**
    * Serializes the error to a JSON-compatible object for logging and monitoring.
    *
-   * Useful for sending error details to error tracking services like Sentry,
-   * LogRocket, or custom logging systems.
-   *
    * @returns An object containing all error details including context and original error
-   *
-   * @example
-   * const errorData = mutationError.toJSON();
-   * Sentry.captureException(errorData);
-   *
-   * @example
-   * // Returns:
-   * // {
-   * //   name: 'MutationError',
-   * //   message: 'Failed to create resource "todos"',
-   * //   context: { operation: 'create', key: {...}, ... },
-   * //   originalError: { name: 'Error', message: '...', stack: '...' },
-   * //   stack: '...'
-   * // }
    */
   toJSON() {
     return {
       context: this.context,
       message: this.message,
       name: this.name,
-      originalError:
-        this.originalError instanceof Error
-          ? {
-              message: this.originalError.message,
-              name: this.originalError.name,
-              stack: this.originalError.stack,
-            }
-          : String(this.originalError),
+      originalError: serializeOriginalError(this.originalError),
       stack: this.stack,
     };
   }
@@ -124,58 +110,71 @@ export class MutationError extends Error {
   /**
    * Determines if the error was caused by network-related issues.
    *
-   * Checks the original error's name and message for common network error indicators
-   * like 'NetworkError', 'fetch', 'network', or 'timeout'.
+   * Checks error codes (Node/Axios), error names (`NetworkError`, `AbortError`),
+   * and browser/runtime network error messages (including Safari `"Load failed"`).
    *
    * @returns `true` if the error appears to be network-related, `false` otherwise
-   *
-   * @example
-   * if (error.isNetworkError()) {
-   *   // Show retry button
-   *   toast.error('Network error. Please try again.', {
-   *     action: { label: 'Retry', onClick: handleRetry }
-   *   });
-   * }
    */
   isNetworkError(): boolean {
-    if (this.originalError instanceof Error) {
-      const msg = this.originalError.message.toLowerCase();
-      return (
-        this.originalError.name === "NetworkError" ||
-        msg.includes("fetch") ||
-        msg.includes("network") ||
-        msg.includes("timeout")
-      );
+    const err = this.originalError;
+
+    if (
+      err !== null &&
+      typeof err === "object" &&
+      "code" in err &&
+      typeof err.code === "string" &&
+      NETWORK_CODE_RE.test(err.code)
+    ) {
+      return true;
     }
-    return false;
+
+    return (
+      err instanceof Error &&
+      (err.name === "NetworkError" ||
+        err.name === "AbortError" ||
+        NETWORK_MSG_RE.test(err.message))
+    );
   }
 
   /**
    * Determines if the error was caused by validation failures.
    *
-   * Checks the original error's message for common validation error indicators
-   * like 'validation', 'invalid', or 'required'.
+   * Checks HTTP status (`400`/`422`), structured error codes (`VALIDATION_ERROR`,
+   * `UNPROCESSABLE_ENTITY`), and common validation message patterns while avoiding
+   * obvious false positives such as `"Authentication required"` or `"Invalid JSON"`.
    *
    * @returns `true` if the error appears to be validation-related, `false` otherwise
-   *
-   * @example
-   * if (error.isValidationError()) {
-   *   // Show validation message without retry option
-   *   toast.error(error.getUserMessage());
-   * } else {
-   *   // Show generic error with retry
-   *   toast.error('Something went wrong', { action: 'Retry' });
-   * }
    */
   isValidationError(): boolean {
-    if (this.originalError instanceof Error) {
-      const msg = this.originalError.message.toLowerCase();
-      return (
-        msg.includes("validation") ||
-        msg.includes("invalid") ||
-        msg.includes("required")
-      );
+    const err = this.originalError;
+
+    if (err !== null && typeof err === "object") {
+      if ("status" in err && (err.status === 400 || err.status === 422)) {
+        return true;
+      }
+      if (
+        "code" in err &&
+        typeof err.code === "string" &&
+        VALIDATION_CODE_RE.test(err.code)
+      ) {
+        return true;
+      }
     }
-    return false;
+
+    return (
+      err instanceof Error &&
+      !VALIDATION_IGNORE_RE.test(err.message) &&
+      VALIDATION_MSG_RE.test(err.message)
+    );
   }
+}
+
+/**
+ * Type guard that checks whether an unknown error value is a `MutationError`.
+ *
+ * @param error - Unknown caught error value
+ * @returns `true` if `error` is an instance of `MutationError`
+ */
+export function isMutationError(error: unknown): error is MutationError {
+  return error instanceof MutationError;
 }

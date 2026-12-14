@@ -3,4 +3,4 @@ export type {
   MutationOperation,
 } from "./MutationErrors/types";
 
-export { MutationError } from "./MutationErrors";
+export { isMutationError, MutationError } from "./MutationErrors";
