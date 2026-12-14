@@ -52,6 +52,10 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, "**/e2e/**"],
     globals: true,
     name: "root",
+    outputFile: {
+      junit: "./test-results/junit.xml",
+    },
+    reporters: process.env.CI ? ["default", "junit"] : ["default"],
     setupFiles: ["./src/__tests__/integration/setup/vitest.setup.ts"],
   },
 });
