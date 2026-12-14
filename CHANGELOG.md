@@ -35,7 +35,7 @@ All notable changes to this project will be documented in this file.
 - Replaced regex parsing in `extractSWRKey` with a depth-aware SWR `stableHash` parser that decodes JSON escapes, reconstructs non-string `data`, and prevents nested `group` fields from matching top-level groups
 - Made `useStableKey` render-pure (no ref mutation during render), accepted falsy non-nullish `data` (`0`, `false`), omitted undefined `group`, and replaced `JSON.stringify` in `deepEqual` with structural deep equality
 - Preserved numeric `id: 0` in `createMutationError` messages
-- Updated demo MSW worker initialization (`onUnhandledRequest` → `onUnhandledFrame`) for MSW v3 compatibility
+- Regenerated the demo `mockServiceWorker.js` for MSW v3 (`3.0.8`), deduplicated worker startup/stop, fixed demo stale closures, toast timer leaks, double-fetches, validation on `PATCH { completed }`, and isolated demo Vitest tests (plus included `e2e/` in demo typecheck)
 
 ## [0.3.2] - 2026-10-13
 

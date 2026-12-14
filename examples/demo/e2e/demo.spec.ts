@@ -5,6 +5,7 @@ const TITLE_MUST_HAVE_3_CHARS = /Title must have at least 3 characters/u;
 const RE_RENDER_ONLY = /Re-render only/u;
 const TOGGLE_FILTER = /Toggle filter/u;
 const MUTATE_BY_GROUP_REVALIDATED = /mutateByGroup revalidated/u;
+const MUTATE_BY_ID_WROTE = /mutateById wrote \d+ todos/u;
 
 test.describe("swr-catalyst demo app", () => {
   test.beforeEach(async ({ page }) => {
@@ -85,19 +86,22 @@ test.describe("swr-catalyst demo app", () => {
     await createButton.click();
 
     // Verify error inspector
-    await expect(page.getByText("MutationError Inspector")).toBeVisible();
+    const inspector = page
+      .locator(".panel")
+      .filter({ hasText: "MutationError Inspector" });
+    await expect(inspector).toBeVisible();
     await expect(page.getByText(TITLE_MUST_HAVE_3_CHARS).first()).toBeVisible();
+    await expect(
+      inspector
+        .locator("div", {
+          has: page.locator("dt", { hasText: "Validation error?" }),
+        })
+        .locator("dd")
+    ).toHaveText("yes");
 
     // Check visual state of error inspector
-    await expect(
-      page.locator(".panel").filter({ hasText: "MutationError Inspector" })
-    ).toHaveScreenshot("validation-error.png", {
-      mask: [
-        page
-          .locator(".panel")
-          .filter({ hasText: "MutationError Inspector" })
-          .locator("pre"),
-      ],
+    await expect(inspector).toHaveScreenshot("validation-error.png", {
+      mask: [inspector.locator("pre")],
     });
   });
 
@@ -195,9 +199,23 @@ test.describe("swr-catalyst demo app", () => {
       .locator(".panel")
       .filter({ hasText: "Utilities Demo" });
 
-    // 1. swrGetCache / extractSWRKey
+    // 1. swrGetCache / mutateById update / swrMutate write / extractSWRKey
+    await expect(page.getByText("Document API behavior")).toBeVisible();
+
     await utilities.getByRole("button", { name: "swrGetCache read" }).click();
-    await expect(utilities.locator("pre").first()).not.toBeEmpty();
+    await expect(utilities.locator("pre").first()).toContainText(
+      "Document API behavior"
+    );
+
+    await utilities.getByRole("button", { name: "mutateById update" }).click();
+    await expect(utilities.getByText(MUTATE_BY_ID_WROTE)).toBeVisible();
+
+    await utilities.getByRole("button", { name: "swrMutate write" }).click();
+    await expect(
+      page
+        .locator(".todoList li")
+        .filter({ hasText: "Injected via swrMutate()" })
+    ).toBeVisible();
 
     await utilities
       .getByRole("button", { name: "extractSWRKey parse" })
@@ -210,8 +228,8 @@ test.describe("swr-catalyst demo app", () => {
     await utilities
       .getByRole("button", { name: "resetCache preserve app-config" })
       .click();
-    await expect(page.locator(".toast-success")).toContainText(
-      "resetCache cleared"
-    );
+    await expect(
+      page.locator(".toast-success", { hasText: "resetCache cleared" })
+    ).toBeVisible();
   });
 });
