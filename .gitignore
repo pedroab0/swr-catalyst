@@ -28,10 +28,8 @@ coverage
 *.sw?
 
 # AI
-/GEMINI.MD
-/AGENTS.md
 /ai
-/.aidocs
+/.docs
 /.claude
 /.windsurf
 /.cursor

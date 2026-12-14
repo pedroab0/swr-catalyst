@@ -20,6 +20,7 @@
   "type": "module",
   "exports": {
     ".": {
+      "types": "./dist/index.d.ts",
       "import": "./dist/swr-catalyst.js",
       "require": "./dist/swr-catalyst.umd.cjs"
     }
@@ -46,7 +47,7 @@
     "test:coverage": "vitest run --coverage",
     "test:integration": "vitest run src/__tests__/integration",
     "test:unit": "vitest run --exclude 'src/__tests__/**'",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p examples/demo/tsconfig.json"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
