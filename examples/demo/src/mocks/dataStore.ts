@@ -15,7 +15,7 @@ const initialTodos: Todo[] = [
 const appConfig: AppConfig = {
   environment: "mocked",
   name: "swr-catalyst demo",
-  version: "0.3.2",
+  version: "0.4.0",
 };
 
 let todos = initialTodos.map((todo) => ({ ...todo }));

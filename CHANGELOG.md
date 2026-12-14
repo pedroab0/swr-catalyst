@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-14
+
 ### Added
 
 - Versioned `AGENTS.md` agent guide and `docs/` documentation (`docs/ci-cd.md`, `docs/testing-and-coverage.md`)
@@ -18,7 +20,7 @@ All notable changes to this project will be documented in this file.
 
 - Migrated linting/formatting from Ultracite to native Biome (`biome.json`) with a Dependabot autofix workflow
 - Expanded `npm run typecheck` to check both root `tsconfig.json` and `examples/demo/tsconfig.json`, and updated `tsconfig.json` to `"jsx": "react-jsx"`
-- Aligned `.editorconfig` with Biome defaults and updated `.gitignore`, `.size-limit.md`, and README documentation & bundle size metrics
+- Aligned `.editorconfig` with Biome defaults and updated `.gitignore`, `.size-limit.md`, hook JSDocs, `CONTRIBUTING.md`, `examples/demo/README.md`, and README documentation & bundle size metrics
 - Excluded test declaration files (`*.test.d.*`, `__tests__/**`) from `dist/` builds
 - Unified `useSWRCreate`, `useSWRUpdate`, and `useSWRDelete` onto a shared internal `useSWRMutationBase` hook (removing unused `executeMutation`) with stable `trigger` references via callback refs
 - Defaulted `TError` to `MutationError` in mutation hooks and narrowed `to()` return type to a discriminated tuple `Promise<[T, null] | [null, TError]>`
@@ -175,7 +177,10 @@ Initial release.
 - Full TypeScript support with generics
 - Comprehensive JSDoc documentation
 
-[Unreleased]: https://github.com/pedroab0/swr-catalyst/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/pedroab0/swr-catalyst/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/pedroab0/swr-catalyst/compare/v0.3.2...v0.4.0
+[0.3.2]: https://github.com/pedroab0/swr-catalyst/compare/v0.3.1...v0.3.2
+[0.3.1]: https://github.com/pedroab0/swr-catalyst/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/pedroab0/swr-catalyst/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/pedroab0/swr-catalyst/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/pedroab0/swr-catalyst/compare/v0.2.0...v0.2.1
