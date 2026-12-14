@@ -154,7 +154,7 @@ describe("createMutationError", () => {
       expect(error.context.key).toBeNull();
     });
 
-    it("should use empty string when key has no id", () => {
+    it("should use 'unknown' when key has an empty id", () => {
       const originalError = new Error("Failed");
       const keyWithoutId = { data: "/api", id: "" };
       const error = createMutationError("update", keyWithoutId, originalError);

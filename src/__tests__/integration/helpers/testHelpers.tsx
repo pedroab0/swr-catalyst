@@ -1,21 +1,24 @@
 import { renderHook } from "@testing-library/react";
-// biome-ignore lint/style/useImportType: React import needed for JSX transform
-import React from "react";
+import type { ReactNode } from "react";
 import { SWRConfig } from "swr";
 
 import type { Todo } from "../types";
+
+let mockTodoCounter = 10_000;
 
 /**
  * Renders a hook with an isolated SWR cache.
  * Use for hook tests where all hooks share the same wrapper context.
  */
 export function renderHookWithSWR<T>(hook: () => T) {
+  const provider = () => new Map();
+
   return renderHook(hook, {
-    wrapper: ({ children }: { children: React.ReactNode }) => (
+    wrapper: ({ children }: { children: ReactNode }) => (
       <SWRConfig
         value={{
           dedupingInterval: 0,
-          provider: () => new Map(),
+          provider,
         }}
       >
         {children}
@@ -31,7 +34,7 @@ export function renderHookWithSWR<T>(hook: () => T) {
  */
 export function renderHookWithGlobalCache<T>(hook: () => T) {
   return renderHook(hook, {
-    wrapper: ({ children }: { children: React.ReactNode }) => (
+    wrapper: ({ children }: { children: ReactNode }) => (
       <SWRConfig value={{ dedupingInterval: 0 }}>{children}</SWRConfig>
     ),
   });
@@ -45,10 +48,12 @@ export function uniqueKeyId(prefix: string): string {
 }
 
 export function createMockTodo(overrides: Partial<Todo> = {}): Todo {
+  mockTodoCounter += 1;
+
   return {
     completed: false,
-    id: Math.floor(Math.random() * 10_000),
-    title: `Test Todo ${Date.now()}`,
+    id: mockTodoCounter,
+    title: `Test Todo ${mockTodoCounter}`,
     ...overrides,
   };
 }

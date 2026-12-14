@@ -84,40 +84,88 @@ describe("useSWRDelete - Integration Tests", () => {
     await waitFor(() => expect(result.current.swr.data).toBeDefined());
 
     const initialData = result.current.swr.data ?? [];
-
     const nonExistentId = 99_999;
 
     await act(async () => {
-      try {
-        await result.current.del.trigger(nonExistentId);
-      } catch {
-        // May throw depending on MSW handler
-      }
+      await expect(result.current.del.trigger(nonExistentId)).rejects.toThrow();
     });
 
+    expect(result.current.del.error).toBeTruthy();
     expect(result.current.swr.data?.length).toBe(initialData.length);
   });
 
-  it("should set isMutating state correctly during delete", async () => {
-    const slowDelete = async (id: string | number) => {
-      await new Promise((resolve) => setTimeout(resolve, 100));
+  it("should apply optimistic delete and rollback on error with real SWR", async () => {
+    let rejectDelete!: (err: Error) => void;
+    const failingDelete = () =>
+      new Promise<unknown>((_resolve, reject) => {
+        rejectDelete = reject;
+      });
 
-      return deleteTodo(Number(id));
-    };
+    const { result } = renderHookWithSWR(() => {
+      const swr = useSWR(todosKey, fetchTodos);
+      const del = useSWRDelete<Todo[]>(todosKey, failingDelete, {
+        optimisticUpdate: (current, id) =>
+          (current ?? []).filter((todo) => todo.id !== id),
+        rollbackOnError: true,
+      });
+
+      return { del, swr };
+    });
+
+    await waitFor(() => expect(result.current.swr.data).toBeDefined());
+
+    const initialData = result.current.swr.data ?? [];
+    const targetTodo = initialData[0];
+
+    let deletePromise!: Promise<unknown>;
+    act(() => {
+      deletePromise = result.current.del.trigger(targetTodo.id);
+    });
+
+    // Item removed optimistically before server fails
+    await waitFor(() => {
+      expect(result.current.swr.data?.length).toBe(initialData.length - 1);
+      expect(
+        result.current.swr.data?.some((t: Todo) => t.id === targetTodo.id)
+      ).toBe(false);
+    });
+
+    await act(async () => {
+      rejectDelete(new Error("Delete failed on server"));
+      await expect(deletePromise).rejects.toThrow("Delete failed on server");
+    });
+
+    // Rollback restores original list
+    await waitFor(() => {
+      expect(result.current.swr.data).toEqual(initialData);
+    });
+    expect(result.current.del.error?.message).toContain(
+      "Delete failed on server"
+    );
+  });
+
+  it("should set isMutating state correctly during delete", async () => {
+    let resolveDelete!: () => void;
+    const controlledDelete = (id: string | number) =>
+      new Promise<void>((resolve) => {
+        resolveDelete = resolve;
+      }).then(() => deleteTodo(Number(id)));
 
     const { result } = renderHookWithSWR(() =>
-      useSWRDelete(todosKey, slowDelete)
+      useSWRDelete(todosKey, controlledDelete)
     );
 
     expect(result.current.isMutating).toBe(false);
 
-    const deletePromise = result.current.trigger(1);
-
-    await waitFor(() => expect(result.current.isMutating).toBe(true), {
-      timeout: 300,
+    let deletePromise!: Promise<unknown>;
+    act(() => {
+      deletePromise = result.current.trigger(1);
     });
 
+    await waitFor(() => expect(result.current.isMutating).toBe(true));
+
     await act(async () => {
+      resolveDelete();
       await deletePromise;
     });
 

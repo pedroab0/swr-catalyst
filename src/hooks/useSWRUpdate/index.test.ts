@@ -24,8 +24,8 @@ describe("useSWRUpdate", () => {
   const testKey: SWRKey = { data: "/api/todos", id: "todos" };
 
   beforeEach(() => {
-    mutate.mockClear();
-    cacheGet.mockClear();
+    mutate.mockReset().mockResolvedValue(undefined);
+    cacheGet.mockReset();
   });
 
   it("should set isMutating state during update", async () => {
@@ -197,7 +197,7 @@ describe("useSWRUpdate", () => {
     expect(mutate).toHaveBeenCalled();
   });
 
-  it("should not rollback if originalData is undefined", async () => {
+  it("should rollback to undefined when cache started empty", async () => {
     const error = new Error("Update failed");
     const updateFn = vi.fn().mockRejectedValue(error);
 
@@ -211,14 +211,13 @@ describe("useSWRUpdate", () => {
     );
 
     await act(async () => {
-      try {
-        await result.current.trigger(1, { title: "Updated" });
-      } catch {
-        // ignore
-      }
+      await expect(
+        result.current.trigger(1, { title: "Updated" })
+      ).rejects.toThrow("Update failed");
     });
 
     expect(result.current.error).toBeTruthy();
+    expect(mutate).toHaveBeenCalledWith(testKey, undefined, false);
   });
 
   it("should handle string id parameter", async () => {

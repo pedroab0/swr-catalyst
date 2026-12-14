@@ -10,16 +10,20 @@ All notable changes to this project will be documented in this file.
 - Separate ESM (`.d.mts`) and CJS (`.d.cts`) `types` conditions in `package.json` `exports["."]` for `node16`/`nodenext` compatibility, plus `"sideEffects": false`
 - Public re-exports for `CreateFunction`, `UpdateFunction`, and `DeleteFunction` types from the package entrypoint
 - Optional `scopedMutate` parameter in `mutateById`, `mutateByGroup`, and `resetCache` for custom `<SWRConfig provider={...}>` caches, plus `MutatorOptions` support in `swrMutate`
+- `isMutationError` type guard exported from `swr-catalyst`
+- `TResult` return type inference on `useSWRCreate`, `useSWRUpdate`, and `useSWRDelete` `trigger()` functions
 - Vitest JUnit XML reporter output (`test-results/junit.xml`) in CI wired to `codecov/test-results-action`
 
 ### Changed
 
 - Migrated linting/formatting from Ultracite to native Biome (`biome.json`) with a Dependabot autofix workflow
-- Expanded `npm run typecheck` to check both root `tsconfig.json` and `examples/demo/tsconfig.json`
-- Aligned `.editorconfig` with Biome defaults and updated `.gitignore`, `.size-limit.md`, and README TypeScript badge (`7.0`)
+- Expanded `npm run typecheck` to check both root `tsconfig.json` and `examples/demo/tsconfig.json`, and updated `tsconfig.json` to `"jsx": "react-jsx"`
+- Aligned `.editorconfig` with Biome defaults and updated `.gitignore`, `.size-limit.md`, and README documentation & bundle size metrics
 - Excluded test declaration files (`*.test.d.*`, `__tests__/**`) from `dist/` builds
 - Unified `useSWRCreate`, `useSWRUpdate`, and `useSWRDelete` onto a shared internal `useSWRMutationBase` hook (removing unused `executeMutation`) with stable `trigger` references via callback refs
-- Adjusted `.size-limit.json` budgets for `extractSWRKey` (`600 B`) and `mutateByGroup`/`mutateById`/`resetCache` (`1.2 KB`) to accommodate the depth-aware parser
+- Defaulted `TError` to `MutationError` in mutation hooks and narrowed `to()` return type to a discriminated tuple `Promise<[T, null] | [null, TError]>`
+- Improved `MutationError.isNetworkError()` (Node/Axios codes, `AbortError`, Safari `"Load failed"`), `isValidationError()` (HTTP `400`/`422`, structured codes, fewer false positives), and `toJSON()` (preserves serializable plain objects)
+- Adjusted `.size-limit.json` budgets for `extractSWRKey` (`600 B`), `MutationError` (`800 B`), and `mutateByGroup`/`mutateById`/`resetCache` (`1.5 KB`)
 
 ### Fixed
 

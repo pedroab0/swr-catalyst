@@ -175,7 +175,7 @@ const error = mutationError.getUserMessage();
 
 **`isNetworkError(): boolean`**
 
-Checks if the error was caused by network-related issues (connection failures, timeouts, etc.).
+Checks if the error was caused by network-related issues (Node/Axios error codes like `ECONNREFUSED`/`ERR_NETWORK`, `NetworkError`/`AbortError` names, timeouts, and browser fetch errors including Safari `"Load failed"`).
 
 ```typescript
 if (error.isNetworkError()) {
@@ -187,7 +187,7 @@ if (error.isNetworkError()) {
 
 **`isValidationError(): boolean`**
 
-Checks if the error was caused by validation failures (invalid data, required fields, etc.).
+Checks if the error was caused by validation failures (HTTP `400`/`422` status, `VALIDATION_ERROR`/`UNPROCESSABLE_ENTITY` codes, or validation messages while ignoring false positives like `"Authentication required"` and `"Invalid JSON"`).
 
 ```typescript
 if (error.isValidationError()) {
@@ -211,10 +211,22 @@ Sentry.captureException(mutationError.toJSON());
 console.error('Mutation failed:', mutationError.toJSON());
 ```
 
+**`isMutationError(error: unknown): error is MutationError`**
+
+Type guard helper for narrowing unknown caught errors to `MutationError`:
+
+```typescript
+import { isMutationError } from 'swr-catalyst';
+
+if (isMutationError(err)) {
+  toast.error(err.getUserMessage());
+}
+```
+
 #### Complete Example
 
 ```typescript
-import { useSWRCreate, MutationError } from 'swr-catalyst';
+import { useSWRCreate, isMutationError } from 'swr-catalyst';
 
 function TodoForm() {
   const { trigger, error } = useSWRCreate(
@@ -226,7 +238,7 @@ function TodoForm() {
     try {
       await trigger(data);
     } catch (err) {
-      if (err instanceof MutationError) {
+      if (isMutationError(err)) {
         // Use helper methods for better UX
         if (err.isNetworkError()) {
           toast.error('Network error. Please check your connection.');
@@ -244,7 +256,7 @@ function TodoForm() {
     }
   };
 
-  // Or use the error state directly
+  // Or use the error state directly (typed as MutationError | null by default)
   if (error) {
     return <Alert>{error.getUserMessage()}</Alert>;
   }
@@ -317,30 +329,30 @@ This library exports a set of hooks and utility functions to streamline your dat
 A hook for creating new data. It handles optimistic updates, loading states, and revalidates the cache upon success.
 
 *   **`key`**: A `SWRKey` object that will be revalidated after creation.
-*   **`createFunction`**: An async function `(data) => Promise<NewData>` that performs the API call.
+*   **`createFunction`**: An async function `(data: TData) => Promise<TResult>` that performs the API call.
 *   **`options`** (optional): Configuration for optimistic updates (`optimisticUpdate`, `rollbackOnError`).
 
-**Returns:** `{ trigger, isMutating, error }`
+**Returns:** `{ trigger, isMutating, error }` (`trigger` returns `Promise<TResult | undefined>`, `error` defaults to `MutationError | null`).
 
 #### `useSWRUpdate(key, updateFunction, options)`
 
 A hook for updating existing data.
 
 *   **`key`**: A `SWRKey` object that will be revalidated after the update.
-*   **`updateFunction`**: An async function `(id, data) => Promise<UpdatedData>` that performs the API call.
+*   **`updateFunction`**: An async function `(id, data: TData) => Promise<TResult>` that performs the API call.
 *   **`options`** (optional): Configuration for optimistic updates.
 
-**Returns:** `{ trigger, isMutating, error }`
+**Returns:** `{ trigger, isMutating, error }` (`trigger` returns `Promise<TResult | undefined>`, `error` defaults to `MutationError | null`).
 
 #### `useSWRDelete(key, deleteFunction, options)`
 
 A hook for deleting data.
 
 *   **`key`**: A `SWRKey` object that will be revalidated after deletion.
-*   **`deleteFunction`**: An async function `(id) => Promise<void>` that performs the API call.
+*   **`deleteFunction`**: An async function `(id) => Promise<TResult>` that performs the API call.
 *   **`options`** (optional): Configuration for optimistic updates.
 
-**Returns:** `{ trigger, isMutating, error }`
+**Returns:** `{ trigger, isMutating, error }` (`trigger` returns `Promise<TResult | undefined>`, `error` defaults to `MutationError | null`).
 
 #### `useStableKey(key)`
 
@@ -352,13 +364,14 @@ A utility hook that memoizes an `SWRKey` using deep equality comparison. This pr
 
 ### Utilities
 
-#### `mutateById(ids, newData, options)`
+#### `mutateById(ids, newData, options, scopedMutate)`
 
 Mutates all SWR cache entries whose key `id` matches one or more provided IDs.
 
 *   **`ids`**: A single ID string or an array of IDs.
-*   **`newData`** (optional): The new data to set for the matched keys. If omitted, matching keys are revalidated.
+*   **`newData`** (optional): The new data to set for the matched keys (supports falsy values like `0`, `false`, `""`, `null`). If omitted (`undefined`), matching keys are revalidated.
 *   **`options`** (optional): SWR mutator options (`revalidate`, `populateCache`, etc.).
+*   **`scopedMutate`** (optional): Scoped `mutate` from `useSWRConfig()` when targeting a custom `<SWRConfig provider={...}>` cache (defaults to SWR's global `mutate`).
 
 **Example:**
 ```typescript
@@ -366,13 +379,14 @@ Mutates all SWR cache entries whose key `id` matches one or more provided IDs.
 await mutateById(['user', 'profile']);
 ```
 
-#### `mutateByGroup(groups, newData, options)`
+#### `mutateByGroup(groups, newData, options, scopedMutate)`
 
 Mutates all SWR cache entries whose key `group` matches one or more provided group names.
 
 *   **`groups`**: A single group string or an array of groups.
-*   **`newData`** (optional): The new data to set for the matched keys. If omitted, matching keys are revalidated.
+*   **`newData`** (optional): The new data to set for the matched keys (supports falsy values). If omitted (`undefined`), matching keys are revalidated.
 *   **`options`** (optional): SWR mutator options.
+*   **`scopedMutate`** (optional): Scoped `mutate` from `useSWRConfig()` for custom cache providers.
 
 **Example:**
 ```typescript
@@ -380,11 +394,12 @@ Mutates all SWR cache entries whose key `group` matches one or more provided gro
 await mutateByGroup('user-data', updatedData, { revalidate: false });
 ```
 
-#### `resetCache(preservedKeys)`
+#### `resetCache(preservedKeys, scopedMutate)`
 
 Clears the entire SWR cache, with an option to preserve specific entries by their `id`.
 
 *   **`preservedKeys`** (optional): A single ID string or an array of IDs to exclude from the reset.
+*   **`scopedMutate`** (optional): Scoped `mutate` from `useSWRConfig()` for custom cache providers.
 
 **Example:**
 ```typescript
@@ -394,7 +409,7 @@ await resetCache(['public-posts', 'app-config']);
 
 #### `to(promise)`
 
-Wraps any promise and converts it into a `[data, error]` tuple, inspired by Go's error handling style. This avoids `try/catch` blocks for cleaner async code.
+Wraps any promise and converts it into a discriminated `[data, error]` tuple (`Promise<[T, null] | [null, TError]>`), inspired by Go's error handling style. Checking `if (error !== null)` automatically narrows `data` to `T`.
 
 *   **Returns:** A promise that always resolves with `[data, null]` on success or `[null, error]` on failure.
 
@@ -404,19 +419,21 @@ import { to } from 'swr-catalyst';
 
 const [result, error] = await to(createTodo({ title: 'New item' }));
 
-if (error) {
+if (error !== null) {
   console.error('Mutation failed:', error);
+  return;
 }
+// `result` is narrowed automatically here
 ```
 
-#### `swrMutate(mutate, key, data, shouldRevalidate)`
+#### `swrMutate(mutate, key, data, options)`
 
-A type-safe wrapper around SWR's `mutate` function that correctly handles the structured `SWRKey` object.
+A type-safe wrapper around SWR's `mutate` function that correctly handles the structured `SWRKey` object (and safely no-ops for `null` keys).
 
 *   **`mutate`**: The `mutate` function from `useSWRConfig()`.
-*   **`key`**: The `SWRKey` to mutate.
+*   **`key`**: The `SWRKey` to mutate (or `null`).
 *   **`data`** (optional): The new data to update the cache with.
-*   **`shouldRevalidate`** (optional): Whether to revalidate after mutation.
+*   **`options`** (optional): Boolean (`shouldRevalidate`) or SWR `MutatorOptions` object.
 
 **Example:**
 ```typescript
@@ -426,7 +443,7 @@ await swrMutate(mutate, key, optimisticData, false);
 
 #### `extractSWRKey(cacheKey)`
 
-Safely extracts a typed `SWRKey` object from any SWR cache key. Supports direct objects, SWR's serialized format, and JSON strings.
+Safely extracts a typed `SWRKey` object from any SWR cache key. Supports direct objects, SWR's serialized `stableHash` format (`#...`), and JSON fallback strings.
 
 *   **`cacheKey`**: The SWR cache key to extract from (object or serialized string).
 
@@ -445,17 +462,18 @@ if (key) {
 
 #### `swrGetCache(cache, key)`
 
-A type-safe wrapper around SWR's `cache.get()` method that correctly handles the structured `SWRKey` object.
+A type-safe wrapper around SWR's `cache.get()` method that serializes the structured `SWRKey` object via `unstable_serialize()` before reading from SWR's cache `Map`.
 
 *   **`cache`**: The `cache` object from `useSWRConfig()`.
-*   **`key`**: The `SWRKey` to look up.
+*   **`key`**: The `SWRKey` to look up (or `null`).
 
-**Returns:** The cached data or `undefined`.
+**Returns:** The SWR cache `State` entry (`{ data, error, isValidating, isLoading }`) or `undefined`.
 
 **Example:**
 ```typescript
 const { cache } = useSWRConfig();
-const cachedTodos = swrGetCache(cache, { id: 'todos', data: '/api/todos' });
+const entry = swrGetCache(cache, { id: 'todos', data: '/api/todos' });
+const cachedTodos = entry?.data;
 ```
 
 ## Demo App
@@ -491,7 +509,7 @@ Detailed guide: `examples/demo/README.md`
 
 | Package | Minified | Minified + Gzipped |
 |---------|----------|-------------------|
-| swr-catalyst | ~11.7KB | ~3.2KB |
+| swr-catalyst (ESM) | ~10.5KB | ~2.9KB |
 
 Zero dependencies beyond peer dependencies (`react` and `swr`).
 

@@ -134,43 +134,43 @@ describe("Error Recovery Scenarios - Integration Tests", () => {
       expect(result.current.data?.length).toBeGreaterThan(0);
     });
 
-    it("should clear error state after successful mutation", async () => {
-      const failingCreate = (_data: Todo): Promise<Todo> => {
-        throw new Error("Create failed");
+    it("should clear error state after successful retry on the same hook instance", async () => {
+      let shouldFail = true;
+      const flakyCreate = (data: Todo): Promise<Todo> => {
+        if (shouldFail) {
+          throw new Error("Create failed");
+        }
+        return createTodo(data);
       };
 
       const { result } = renderHookWithSWR(() =>
-        useSWRCreate(todosKey, failingCreate)
+        useSWRCreate(todosKey, flakyCreate)
       );
 
       await act(async () => {
-        try {
-          await result.current.trigger({
+        await expect(
+          result.current.trigger({
             completed: false,
             id: 1,
             title: "Test",
-          });
-        } catch {
-          // Expected
-        }
+          })
+        ).rejects.toThrow("Create failed");
       });
 
-      expect(result.current.error).toBeDefined();
+      expect(result.current.error).toBeInstanceOf(MutationError);
       expect(result.current.error?.message).toContain("Create failed");
 
-      const { result: workingResult } = renderHookWithSWR(() =>
-        useSWRCreate(todosKey, createTodo)
-      );
+      shouldFail = false;
 
       await act(async () => {
-        await workingResult.current.trigger({
+        await result.current.trigger({
           completed: false,
           id: 1,
           title: "Success",
         });
       });
 
-      expect(workingResult.current.error).toBeNull();
+      expect(result.current.error).toBeNull();
     });
   });
 
@@ -386,17 +386,20 @@ describe("Error Recovery Scenarios - Integration Tests", () => {
         useSWRCreate(todosKey, createTodo)
       );
 
+      let caughtError: unknown;
       await act(async () => {
         try {
           await result.current.trigger({ completed: false, id: 1, title: "" });
         } catch (error) {
-          const apiError = assertApiError(error, 400, "VALIDATION_ERROR", {
-            isValidationError: true,
-          });
-          expect(apiError.details).toEqual(errorDetails);
+          caughtError = error;
         }
       });
 
+      expect(caughtError).toBeDefined();
+      const apiError = assertApiError(caughtError, 400, "VALIDATION_ERROR", {
+        isValidationError: true,
+      });
+      expect(apiError.details).toEqual(errorDetails);
       expect(result.current.error).toBeDefined();
     });
 
@@ -416,16 +419,19 @@ describe("Error Recovery Scenarios - Integration Tests", () => {
         useSWRUpdate(todosKey, updateTodo)
       );
 
+      let caughtError: unknown;
       await act(async () => {
         try {
           await result.current.trigger(1, { title: "ab" });
         } catch (error) {
-          assertApiError(error, 422, "UNPROCESSABLE_ENTITY", {
-            isValidationError: true,
-          });
+          caughtError = error;
         }
       });
 
+      expect(caughtError).toBeDefined();
+      assertApiError(caughtError, 422, "UNPROCESSABLE_ENTITY", {
+        isValidationError: true,
+      });
       expect(result.current.error).toBeDefined();
     });
 
@@ -505,16 +511,21 @@ describe("Error Recovery Scenarios - Integration Tests", () => {
         useSWRDelete(todosKey, deleteTodo)
       );
 
+      let caughtError: unknown;
       await act(async () => {
         try {
           await result.current.trigger(999);
         } catch (error) {
-          assertApiError(error, 404, "NOT_FOUND", {
-            isNotFound: true,
-            isValidationError: false,
-          });
+          caughtError = error;
         }
       });
+
+      expect(caughtError).toBeDefined();
+      assertApiError(caughtError, 404, "NOT_FOUND", {
+        isNotFound: true,
+        isValidationError: false,
+      });
+      expect(result.current.error).toBeInstanceOf(MutationError);
     });
   });
 
@@ -582,7 +593,7 @@ describe("Error Recovery Scenarios - Integration Tests", () => {
       }
     );
 
-    it("should preserve local changes with revalidate: false on mutation hook", async () => {
+    it("should update cache optimistically and sync with server on mutation hook", async () => {
       const { result } = renderHookWithSWR(() => {
         const swr = useSWR(todosKey, fetchTodos, {
           revalidateOnFocus: false,

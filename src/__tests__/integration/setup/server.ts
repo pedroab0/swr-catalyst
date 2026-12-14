@@ -6,7 +6,7 @@ const mockTodos = [
   { completed: true, id: 2, title: "Test Todo 2" },
 ];
 
-let todosData = [...mockTodos];
+let todosData = mockTodos.map((todo) => ({ ...todo }));
 let nextId = 3;
 
 export const handlers = [
@@ -78,6 +78,6 @@ export const handlers = [
 export const server = setupServer(...handlers);
 
 export function resetServerData() {
-  todosData = [...mockTodos];
+  todosData = mockTodos.map((todo) => ({ ...todo }));
   nextId = 3;
 }

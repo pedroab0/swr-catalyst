@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { vi } from "vitest";
+import { expectTypeOf, vi } from "vitest";
 
+import type { MutationError } from "@/errors";
 import type { SWRKey } from "@/types";
 
 import { useSWRCreate } from "./index";
@@ -22,8 +23,8 @@ vi.mock("swr", async (importOriginal) => {
 
 describe("useSWRCreate", () => {
   beforeEach(() => {
-    mutate.mockClear();
-    cacheGet.mockClear();
+    mutate.mockReset().mockResolvedValue(undefined);
+    cacheGet.mockReset();
   });
 
   it("should set isMutating state during creation", async () => {
@@ -248,7 +249,7 @@ describe("useSWRCreate", () => {
     expect(mutate).toHaveBeenCalled();
   });
 
-  it("should not rollback if originalData is undefined", async () => {
+  it("should rollback to undefined when cache started empty", async () => {
     const error = new Error("API Error");
     const createFn = vi.fn().mockRejectedValue(error);
     const testKey: SWRKey = { data: "/api/test", id: "test-key" };
@@ -263,14 +264,13 @@ describe("useSWRCreate", () => {
     );
 
     await act(async () => {
-      try {
-        await result.current.trigger({ title: "New" });
-      } catch {
-        // ignore
-      }
+      await expect(result.current.trigger({ title: "New" })).rejects.toThrow(
+        "API Error"
+      );
     });
 
     expect(result.current.error).toBeTruthy();
+    expect(mutate).toHaveBeenCalledWith(testKey, undefined, false);
   });
 
   it("should handle error without optimistic update", async () => {
@@ -462,5 +462,23 @@ describe("useSWRCreate", () => {
     expect(returned).toEqual({ id: 1 });
     expect(createFn).toHaveBeenCalledTimes(1);
     expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("should infer trigger return type and default error type to MutationError", () => {
+    type CreatedTodo = { id: number; title: string };
+    const testKey: SWRKey<string> = { data: "/api/todos", id: "todos" };
+    const createFn = async (input: {
+      title: string;
+    }): Promise<CreatedTodo> => ({
+      id: 1,
+      title: input.title,
+    });
+
+    const { result } = renderHook(() => useSWRCreate(testKey, createFn));
+
+    expectTypeOf(result.current.error).toEqualTypeOf<MutationError | null>();
+    expectTypeOf(result.current.trigger).returns.toEqualTypeOf<
+      Promise<CreatedTodo | undefined>
+    >();
   });
 });

@@ -24,8 +24,8 @@ describe("useSWRDelete", () => {
   const testKey: SWRKey = { data: "/api/todos", id: "todos" };
 
   beforeEach(() => {
-    mutate.mockClear();
-    cacheGet.mockClear();
+    mutate.mockReset().mockResolvedValue(undefined);
+    cacheGet.mockReset();
   });
 
   it("should set isMutating state during deletion", async () => {
@@ -197,7 +197,7 @@ describe("useSWRDelete", () => {
     expect(mutate).toHaveBeenCalled();
   });
 
-  it("should not rollback if originalData is undefined", async () => {
+  it("should rollback to undefined when cache started empty", async () => {
     const error = new Error("Delete failed");
     const deleteFn = vi.fn().mockRejectedValue(error);
 
@@ -212,14 +212,11 @@ describe("useSWRDelete", () => {
     );
 
     await act(async () => {
-      try {
-        await result.current.trigger(1);
-      } catch {
-        // ignore
-      }
+      await expect(result.current.trigger(1)).rejects.toThrow("Delete failed");
     });
 
     expect(result.current.error).toBeTruthy();
+    expect(mutate).toHaveBeenCalledWith(testKey, undefined, false);
   });
 
   it("should handle string id parameter", async () => {

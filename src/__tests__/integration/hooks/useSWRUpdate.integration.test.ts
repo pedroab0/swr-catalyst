@@ -87,14 +87,25 @@ describe("useSWRUpdate - Integration Tests", () => {
   });
 
   it("should handle optimistic updates with server sync", async () => {
+    let resolveUpdate!: () => void;
+    const controlledUpdate = (
+      id: string | number,
+      data: Partial<{ title: string; completed: boolean }>
+    ) =>
+      new Promise<void>((resolve) => {
+        resolveUpdate = resolve;
+      }).then(() => updateTodo(Number(id), data));
+
     const { result } = renderHookWithSWR(() => {
       const swr = useSWR(todosKey, fetchTodos);
-      const update = useSWRUpdate(todosKey, updateTodoWrapper, {
-        optimisticUpdate: (
-          current: Todo[] | undefined,
-          { id, data }: { id: string | number; data: Partial<Todo> }
-        ) => (current || []).map((t) => (t.id === id ? { ...t, ...data } : t)),
-      });
+      const update = useSWRUpdate<Partial<Todo>, Todo[]>(
+        todosKey,
+        controlledUpdate,
+        {
+          optimisticUpdate: (current, { id, data }) =>
+            (current || []).map((t) => (t.id === id ? { ...t, ...data } : t)),
+        }
+      );
 
       return { swr, update };
     });
@@ -105,10 +116,25 @@ describe("useSWRUpdate - Integration Tests", () => {
     const todoToUpdate = initialData[0];
     const originalCompleted = todoToUpdate.completed;
 
-    await act(async () => {
-      await result.current.update.trigger(todoToUpdate.id, {
+    let triggerPromise!: Promise<unknown>;
+    act(() => {
+      triggerPromise = result.current.update.trigger(todoToUpdate.id, {
         completed: !originalCompleted,
       });
+    });
+
+    // Verify optimistic cache update BEFORE the server responds
+    await waitFor(() => {
+      const optimisticTodo = result.current.swr.data?.find(
+        (t: Todo) => t.id === todoToUpdate.id
+      );
+      expect(optimisticTodo?.completed).toBe(!originalCompleted);
+      expect(result.current.swr.data?.length).toBe(initialData.length);
+    });
+
+    await act(async () => {
+      resolveUpdate();
+      await triggerPromise;
     });
 
     await waitFor(() => {
@@ -122,29 +148,32 @@ describe("useSWRUpdate - Integration Tests", () => {
   });
 
   it("should set isMutating state correctly during update", async () => {
-    const slowUpdate = async (
+    let resolveUpdate!: () => void;
+    const controlledUpdate = (
       id: string | number,
       data: Partial<{ title: string; completed: boolean }>
-    ) => {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      return updateTodo(Number(id), data);
-    };
+    ) =>
+      new Promise<void>((resolve) => {
+        resolveUpdate = resolve;
+      }).then(() => updateTodo(Number(id), data));
 
     const { result } = renderHookWithSWR(() =>
-      useSWRUpdate(todosKey, slowUpdate)
+      useSWRUpdate(todosKey, controlledUpdate)
     );
 
     expect(result.current.isMutating).toBe(false);
 
-    const updatePromise = result.current.trigger(1, {
-      title: "Slow Update Test",
+    let updatePromise!: Promise<unknown>;
+    act(() => {
+      updatePromise = result.current.trigger(1, {
+        title: "Slow Update Test",
+      });
     });
 
-    await waitFor(() => expect(result.current.isMutating).toBe(true), {
-      timeout: 300,
-    });
+    await waitFor(() => expect(result.current.isMutating).toBe(true));
 
     await act(async () => {
+      resolveUpdate();
       await updatePromise;
     });
 

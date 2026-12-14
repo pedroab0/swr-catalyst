@@ -133,29 +133,31 @@ describe("useSWRCreate - Integration Tests", () => {
   });
 
   it("should set isMutating state correctly", async () => {
-    const slowCreate = async (data: Todo) => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-
-      return createTodo(data);
-    };
+    let resolveCreate!: () => void;
+    const controlledCreate = (data: Todo) =>
+      new Promise<void>((resolve) => {
+        resolveCreate = resolve;
+      }).then(() => createTodo(data));
 
     const { result } = renderHookWithSWR(() =>
-      useSWRCreate(todosKey, slowCreate)
+      useSWRCreate(todosKey, controlledCreate)
     );
 
     expect(result.current.isMutating).toBe(false);
 
-    const createPromise = result.current.trigger({
-      completed: false,
-      id: 1,
-      title: "Test Todo",
+    let createPromise!: Promise<unknown>;
+    act(() => {
+      createPromise = result.current.trigger({
+        completed: false,
+        id: 1,
+        title: "Test Todo",
+      });
     });
 
-    await waitFor(() => expect(result.current.isMutating).toBe(true), {
-      timeout: 200,
-    });
+    await waitFor(() => expect(result.current.isMutating).toBe(true));
 
     await act(async () => {
+      resolveCreate();
       await createPromise;
     });
 

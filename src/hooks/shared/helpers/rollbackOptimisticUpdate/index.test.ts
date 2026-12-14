@@ -52,7 +52,7 @@ describe("rollbackOptimisticUpdate", () => {
     expect(mutate).toHaveBeenCalledWith(testKey, originalData, false);
   });
 
-  it("should handle string key", async () => {
+  it("should handle structured key with string data", async () => {
     const stringKey: SWRKey = { data: "/api/users", id: "users" };
     const originalData = [{ id: 1, name: "User 1" }];
 
