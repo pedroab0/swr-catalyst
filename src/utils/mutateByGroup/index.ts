@@ -1,4 +1,4 @@
-import type { MutatorOptions } from "swr";
+import type { MutatorOptions, ScopedMutator } from "swr";
 import { mutate } from "swr";
 
 import { MutationError, type MutationErrorContext } from "@/errors";
@@ -22,6 +22,8 @@ import { extractSWRKey } from "../extractSWRKey";
  *   - `populateCache`: Whether to update the cache with returned data
  *   - `rollbackOnError`: Whether to rollback on error
  *   - `optimisticData`: Data to use for optimistic UI updates
+ * @param scopedMutate - Optional scoped `mutate` function from `useSWRConfig()` for custom
+ *   `<SWRConfig provider={...}>` caches (defaults to SWR's global `mutate`)
  *
  * @returns Promise that resolves when all matching caches are updated
  * @throws {MutationError} Throws if the cache mutation fails, with context about the operation
@@ -57,20 +59,22 @@ import { extractSWRKey } from "../extractSWRKey";
 export async function mutateByGroup<T = unknown>(
   group: string | string[],
   newData?: T,
-  options?: MutatorOptions
+  options?: MutatorOptions,
+  scopedMutate: ScopedMutator = mutate
 ): Promise<void> {
   const groups = Array.isArray(group) ? group : [group];
+  const hasNewData = newData !== undefined;
 
   try {
-    await mutate(
+    await scopedMutate(
       (key) => {
         const extracted = extractSWRKey(key);
         return extracted?.group ? groups.includes(extracted.group) : false;
       },
-      newData ? () => newData : undefined,
+      hasNewData ? () => newData : undefined,
       {
-        revalidate: options?.revalidate ?? !newData,
         ...options,
+        revalidate: options?.revalidate ?? !hasNewData,
       }
     );
   } catch (error) {

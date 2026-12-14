@@ -1,4 +1,4 @@
-import type { ScopedMutator } from "swr";
+import type { MutatorOptions, ScopedMutator } from "swr";
 
 import type { SWRKey } from "@/types";
 
@@ -14,7 +14,7 @@ import type { SWRKey } from "@/types";
  * @param mutate - The mutate function from useSWRConfig()
  * @param key - The structured SWR cache key (must have `id` and `data` properties)
  * @param data - Optional new data to update the cache with
- * @param shouldRevalidate - Whether to revalidate after mutation (default: true)
+ * @param options - Optional boolean (`shouldRevalidate`) or SWR `MutatorOptions` object (default: `true`)
  *
  * @returns Promise that resolves when the mutation is complete
  *
@@ -50,11 +50,11 @@ export function swrMutate<TData = unknown>(
   mutate: ScopedMutator,
   key: SWRKey<TData>,
   data?: unknown,
-  shouldRevalidate?: boolean
+  options?: boolean | MutatorOptions
 ): Promise<unknown> {
-  return mutate(
-    key as unknown as Parameters<ScopedMutator>[0],
-    data,
-    shouldRevalidate
-  );
+  if (!key) {
+    return Promise.resolve(undefined);
+  }
+
+  return mutate(key as unknown as Parameters<ScopedMutator>[0], data, options);
 }

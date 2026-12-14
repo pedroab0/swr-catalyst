@@ -1,4 +1,4 @@
-import { mutate } from "swr";
+import { mutate, type ScopedMutator } from "swr";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mutateByGroup } from "./index";
@@ -9,7 +9,7 @@ vi.mock("swr", () => ({
 
 describe("mutateByGroup", () => {
   beforeEach(() => {
-    (mutate as any).mockClear();
+    (mutate as any).mockReset().mockResolvedValue(undefined);
   });
 
   it("should call global mutate with a filter for a single group", async () => {
@@ -43,9 +43,44 @@ describe("mutateByGroup", () => {
     expect(options.revalidate).toBe(false);
   });
 
+  it.each([0, false, "", null])(
+    "should preserve falsy newData (%s) and default revalidate to false",
+    async (falsyValue) => {
+      await mutateByGroup("group-1", falsyValue);
+
+      const dataUpdater = (mutate as any).mock.calls[0][1];
+      const options = (mutate as any).mock.calls[0][2];
+
+      expect(typeof dataUpdater).toBe("function");
+      expect(dataUpdater()).toBe(falsyValue);
+      expect(options.revalidate).toBe(false);
+    }
+  );
+
+  it("should preserve computed revalidate when options.revalidate is undefined", async () => {
+    await mutateByGroup("group-1", undefined, { revalidate: undefined });
+
+    const options = (mutate as any).mock.calls[0][2];
+    expect(options.revalidate).toBe(true);
+  });
+
+  it("should use custom scopedMutate when provided", async () => {
+    const scopedMutate = vi.fn().mockResolvedValue(undefined);
+
+    await mutateByGroup(
+      "group-1",
+      { ok: true },
+      undefined,
+      scopedMutate as unknown as ScopedMutator
+    );
+
+    expect(scopedMutate).toHaveBeenCalledTimes(1);
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
   it("should throw a descriptive error on failure", async () => {
     const originalError = new Error("SWR mutation failed");
-    (mutate as any).mockRejectedValue(originalError);
+    (mutate as any).mockRejectedValueOnce(originalError);
 
     const groups = ["group-1", "group-2"];
 

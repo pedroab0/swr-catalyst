@@ -1,4 +1,4 @@
-import { mutate } from "swr";
+import { mutate, type ScopedMutator } from "swr";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetCache } from "./index";
@@ -87,5 +87,22 @@ describe("resetCache", () => {
     await expect(resetCache()).rejects.toThrow(
       "Failed to reset cache. String error"
     );
+  });
+
+  it("should clear all keys via fast-path when preservedKeys is an empty array", async () => {
+    await resetCache([]);
+    const filter = (mutate as any).mock.calls[0][0];
+
+    expect(filter({ id: "any" })).toBe(true);
+    expect(filter("any-string")).toBe(true);
+  });
+
+  it("should use custom scopedMutate when provided", async () => {
+    const scopedMutate = vi.fn().mockResolvedValue(undefined);
+
+    await resetCache("keep-me", scopedMutate as unknown as ScopedMutator);
+
+    expect(scopedMutate).toHaveBeenCalledTimes(1);
+    expect(mutate).not.toHaveBeenCalled();
   });
 });

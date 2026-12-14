@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 - Versioned `AGENTS.md` agent guide and `docs/` documentation (`docs/ci-cd.md`, `docs/testing-and-coverage.md`)
 - Separate ESM (`.d.mts`) and CJS (`.d.cts`) `types` conditions in `package.json` `exports["."]` for `node16`/`nodenext` compatibility, plus `"sideEffects": false`
 - Public re-exports for `CreateFunction`, `UpdateFunction`, and `DeleteFunction` types from the package entrypoint
+- Optional `scopedMutate` parameter in `mutateById`, `mutateByGroup`, and `resetCache` for custom `<SWRConfig provider={...}>` caches, plus `MutatorOptions` support in `swrMutate`
 - Vitest JUnit XML reporter output (`test-results/junit.xml`) in CI wired to `codecov/test-results-action`
 
 ### Changed
@@ -17,12 +18,19 @@ All notable changes to this project will be documented in this file.
 - Expanded `npm run typecheck` to check both root `tsconfig.json` and `examples/demo/tsconfig.json`
 - Aligned `.editorconfig` with Biome defaults and updated `.gitignore`, `.size-limit.md`, and README TypeScript badge (`7.0`)
 - Excluded test declaration files (`*.test.d.*`, `__tests__/**`) from `dist/` builds
+- Unified `useSWRCreate`, `useSWRUpdate`, and `useSWRDelete` onto a shared internal `useSWRMutationBase` hook (removing unused `executeMutation`) with stable `trigger` references via callback refs
+- Adjusted `.size-limit.json` budgets for `extractSWRKey` (`600 B`) and `mutateByGroup`/`mutateById`/`resetCache` (`1.2 KB`) to accommodate the depth-aware parser
 
 ### Fixed
 
 - Serialized structured `SWRKey` objects with `unstable_serialize` in `swrGetCache` so real SWR `Map` lookups, optimistic updates, and rollbacks work as expected
 - Moved `applyOptimisticUpdate` inside `try/catch/finally` in `useSWRCreate`, `useSWRUpdate`, and `useSWRDelete` so thrown optimistic updaters reset `isMutating` and populate `error`
 - Decoupled `useSWRCreate`'s `key` parameter (`SWRKey`) from the mutation payload generic `TData`
+- Fixed concurrent `isMutating` tracking, concurrency-safe optimistic rollback, cache revalidation on unmount after successful mutations, revalidation errors no longer rolling back succeeded writes, and `null`-key guards in mutation hooks and `swrMutate`
+- Preserved falsy values (`0`, `false`, `""`, `null`) and `options.revalidate` defaults in `mutateById` and `mutateByGroup`, plus fast-path clearing in `resetCache`
+- Replaced regex parsing in `extractSWRKey` with a depth-aware SWR `stableHash` parser that decodes JSON escapes, reconstructs non-string `data`, and prevents nested `group` fields from matching top-level groups
+- Made `useStableKey` render-pure (no ref mutation during render), accepted falsy non-nullish `data` (`0`, `false`), omitted undefined `group`, and replaced `JSON.stringify` in `deepEqual` with structural deep equality
+- Preserved numeric `id: 0` in `createMutationError` messages
 - Updated demo MSW worker initialization (`onUnhandledRequest` → `onUnhandledFrame`) for MSW v3 compatibility
 
 ## [0.3.2] - 2026-10-13

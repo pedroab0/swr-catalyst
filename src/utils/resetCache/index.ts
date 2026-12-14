@@ -1,3 +1,4 @@
+import type { ScopedMutator } from "swr";
 import { mutate } from "swr";
 
 import { MutationError } from "@/errors";
@@ -17,6 +18,8 @@ type CacheKeyInput = string | string[] | null | undefined;
  *   - `string`: Preserve a single key by ID
  *   - `string[]`: Preserve multiple keys by their IDs
  *   - `null` or `undefined`: Clear all cache entries (default)
+ * @param scopedMutate - Optional scoped `mutate` function from `useSWRConfig()` for custom
+ *   `<SWRConfig provider={...}>` caches (defaults to SWR's global `mutate`)
  *
  * @returns Promise that resolves when the cache reset is complete
  * @throws {MutationError} Throws if the cache reset operation fails
@@ -51,7 +54,10 @@ type CacheKeyInput = string | string[] | null | undefined;
  * - Consider the performance impact when clearing large caches
  * - Use with caution in production - this affects all SWR caches in the application
  */
-export const resetCache = async (preservedKeys: CacheKeyInput = []) => {
+export const resetCache = async (
+  preservedKeys?: CacheKeyInput,
+  scopedMutate: ScopedMutator = mutate
+) => {
   let keys: string[] | null;
   if (Array.isArray(preservedKeys)) {
     keys = preservedKeys;
@@ -61,14 +67,16 @@ export const resetCache = async (preservedKeys: CacheKeyInput = []) => {
     keys = null;
   }
 
+  const hasPreservedKeys = Boolean(keys && keys.length > 0);
+
   try {
-    await mutate(
+    await scopedMutate(
       (key) => {
-        if (!keys) {
+        if (!hasPreservedKeys) {
           return true;
         }
         const extracted = extractSWRKey(key);
-        return extracted ? !keys.includes(extracted.id) : true;
+        return extracted ? !(keys as string[]).includes(extracted.id) : true;
       },
       undefined,
       false
@@ -76,7 +84,9 @@ export const resetCache = async (preservedKeys: CacheKeyInput = []) => {
   } catch (error) {
     throw new MutationError(
       `Failed to reset cache${
-        keys && keys.length > 0 ? ` (preserving: ${keys.join(", ")})` : ""
+        hasPreservedKeys
+          ? ` (preserving: ${(keys as string[]).join(", ")})`
+          : ""
       }. ${error instanceof Error ? error.message : String(error)}`,
       {
         key: null,

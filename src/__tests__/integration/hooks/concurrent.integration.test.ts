@@ -1,10 +1,11 @@
 import { act, waitFor } from "@testing-library/react";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { describe, expect, it } from "vitest";
 
 import type { SWRKey } from "@/types";
 import type { Todo } from "../helpers";
 
+import { mutateByGroup, mutateById, resetCache } from "@/utils";
 import {
   createTodo,
   deleteTodo,
@@ -280,5 +281,174 @@ describe("Concurrent Scenarios - Integration Tests", () => {
       expect(todo1).toBeDefined();
       expect(todo2).toBeDefined();
     });
+  });
+
+  it("should keep isMutating true until all concurrent mutations finish", async () => {
+    let resolveFirst!: (todo: Todo) => void;
+    let resolveSecond!: (todo: Todo) => void;
+    let callIdx = 0;
+
+    const controlledCreate = (data: Todo) => {
+      callIdx += 1;
+      const currentCall = callIdx;
+      return new Promise<Todo>((resolve) => {
+        if (currentCall === 1) {
+          resolveFirst = resolve;
+        } else {
+          resolveSecond = resolve;
+        }
+      }).then(() => createTodo(data));
+    };
+
+    const { result } = renderHookWithSWR(() =>
+      useSWRCreate<Todo, Todo[]>(todosKey, controlledCreate)
+    );
+
+    let p1!: Promise<unknown>;
+    let p2!: Promise<unknown>;
+
+    act(() => {
+      p1 = result.current.trigger({ completed: false, id: 1, title: "Slow 1" });
+      p2 = result.current.trigger({ completed: false, id: 2, title: "Fast 2" });
+    });
+
+    await waitFor(() => expect(result.current.isMutating).toBe(true));
+
+    await act(async () => {
+      resolveSecond({ completed: false, id: 2, title: "Fast 2" });
+      await p2;
+    });
+
+    // First mutation is still in flight
+    expect(result.current.isMutating).toBe(true);
+
+    await act(async () => {
+      resolveFirst({ completed: false, id: 1, title: "Slow 1" });
+      await p1;
+    });
+
+    expect(result.current.isMutating).toBe(false);
+  });
+
+  it("should not clobber a concurrent mutation when another fails and rolls back", async () => {
+    let rejectFirst!: (reason?: unknown) => void;
+    let resolveSecond!: () => void;
+    let callIdx = 0;
+
+    const controlledCreate = (data: Todo) => {
+      callIdx += 1;
+      const currentCall = callIdx;
+      if (currentCall === 1) {
+        return new Promise<Todo>((_resolve, reject) => {
+          rejectFirst = reject;
+        });
+      }
+      return new Promise<void>((resolve) => {
+        resolveSecond = resolve;
+      }).then(() => createTodo(data));
+    };
+
+    const { result } = renderHookWithSWR(() => {
+      const swr = useSWR(todosKey, fetchTodos);
+      const create = useSWRCreate<Todo, Todo[]>(todosKey, controlledCreate, {
+        optimisticUpdate: (current, item) => [
+          ...(current ?? []),
+          { ...item, id: -Date.now() - Math.random() },
+        ],
+        rollbackOnError: true,
+      });
+
+      return { create, swr };
+    });
+
+    await waitFor(() => expect(result.current.swr.data).toBeDefined());
+    const initialCount = result.current.swr.data?.length ?? 0;
+
+    let p1!: Promise<unknown>;
+    let p2!: Promise<unknown>;
+
+    act(() => {
+      p1 = result.current.create.trigger({
+        completed: false,
+        id: 1,
+        title: "Failing Concurrent",
+      });
+      p2 = result.current.create.trigger({
+        completed: false,
+        id: 2,
+        title: "Succeeding Concurrent",
+      });
+    });
+
+    await waitFor(() => {
+      expect(rejectFirst).toBeTypeOf("function");
+      expect(resolveSecond).toBeTypeOf("function");
+    });
+
+    await act(async () => {
+      resolveSecond();
+      await p2;
+    });
+
+    await act(async () => {
+      rejectFirst(new Error("First failed"));
+      await expect(p1).rejects.toThrow("First failed");
+    });
+
+    await waitFor(() => {
+      expect(result.current.swr.data?.length).toBe(initialCount + 1);
+      expect(
+        result.current.swr.data?.some(
+          (t: Todo) => t.title === "Succeeding Concurrent"
+        )
+      ).toBe(true);
+      expect(
+        result.current.swr.data?.some(
+          (t: Todo) => t.title === "Failing Concurrent"
+        )
+      ).toBe(false);
+    });
+  });
+
+  it("should support scoped mutate in mutateById, mutateByGroup, and resetCache", async () => {
+    const scopedKey: SWRKey<string> = {
+      data: "/api/todos",
+      group: "scoped-group",
+      id: "scoped-todos",
+    };
+
+    const { result } = renderHookWithSWR(() => {
+      const swr = useSWR<Todo[]>(scopedKey, fetchTodos);
+      const { mutate } = useSWRConfig();
+
+      return { mutate, swr };
+    });
+
+    await waitFor(() => expect(result.current.swr.data).toBeDefined());
+
+    await act(async () => {
+      await mutateById(
+        "scoped-todos",
+        [{ completed: true, id: 77, title: "By ID" }],
+        undefined,
+        result.current.mutate
+      );
+    });
+    expect(result.current.swr.data?.[0]?.title).toBe("By ID");
+
+    await act(async () => {
+      await mutateByGroup(
+        "scoped-group",
+        [{ completed: false, id: 88, title: "By Group" }],
+        undefined,
+        result.current.mutate
+      );
+    });
+    expect(result.current.swr.data?.[0]?.title).toBe("By Group");
+
+    await act(async () => {
+      await resetCache(undefined, result.current.mutate);
+    });
+    expect(result.current.swr.data).toBeUndefined();
   });
 });
