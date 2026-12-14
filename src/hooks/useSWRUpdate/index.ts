@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 
+import type { MutationError } from "@/errors";
 import type { MutateOptions, SWRKey } from "@/types";
 import type { UpdateFunction } from "./types";
 
@@ -10,7 +11,8 @@ import { useSWRMutationBase } from "../shared";
  *
  * @template TData - The type of data being updated (e.g., `{ title: string }` for updating a todo)
  * @template TCache - The type of the cached data (e.g., `Todo[]` for a list of todos)
- * @template TError - The type of error that might be thrown (defaults to `Error`)
+ * @template TError - The type of error that might be thrown (defaults to `MutationError`)
+ * @template TResult - The type returned by `updateFunction` (inferred automatically)
  *
  * @param key - The structured SWR cache key to revalidate after update.
  *   Must be an object with `id`, optional `group`, and `data` properties, or `null`.
@@ -116,9 +118,14 @@ import { useSWRMutationBase } from "../shared";
  *
  * // Later, you can use mutateByGroup('user-data') to revalidate all related caches
  */
-export function useSWRUpdate<TData = unknown, TCache = unknown, TError = Error>(
+export function useSWRUpdate<
+  TData = unknown,
+  TCache = unknown,
+  TError = MutationError,
+  TResult = unknown,
+>(
   key: SWRKey,
-  updateFunction: UpdateFunction<TData>,
+  updateFunction: UpdateFunction<TData, TResult>,
   options: MutateOptions<TCache, { id: string | number; data: TData }> = {}
 ) {
   const { error, execute, isMutating } = useSWRMutationBase<

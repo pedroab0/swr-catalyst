@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ScopedMutator } from "swr";
 import { useSWRConfig } from "swr";
 
-import type { MutationOperation } from "@/errors";
+import type { MutationError, MutationOperation } from "@/errors";
 import type { MutateOptions, SWRKey } from "@/types";
 
 import { swrMutate } from "@/utils";
@@ -69,7 +69,7 @@ async function revertOptimisticCache(params: {
 export function useSWRMutationBase<
   TOptimisticPayload,
   TCache = unknown,
-  TError = Error,
+  TError = MutationError,
 >(
   operation: MutationOperation,
   key: SWRKey,

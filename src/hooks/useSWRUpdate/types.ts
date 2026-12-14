@@ -37,7 +37,7 @@
  *   return response.json();
  * };
  */
-export type UpdateFunction<TData> = (
+export type UpdateFunction<TData, TResult = unknown> = (
   id: string | number,
   data: TData
-) => Promise<unknown>;
+) => Promise<TResult>;

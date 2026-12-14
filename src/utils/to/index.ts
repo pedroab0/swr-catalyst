@@ -46,13 +46,13 @@
  * - Works with any promise, including mutation triggers
  * - Type-safe: TypeScript infers correct types for both data and error
  */
-export async function to<T>(
+export async function to<T, TError = NonNullable<unknown>>(
   promise: Promise<T>
-): Promise<[T | null, unknown | null]> {
+): Promise<[T, null] | [null, TError]> {
   try {
     const data = await promise;
     return [data, null];
   } catch (error) {
-    return [null, error];
+    return [null, error as TError];
   }
 }

@@ -23,4 +23,6 @@
  *   return user;
  * };
  */
-export type CreateFunction<TData> = (data: TData) => Promise<unknown>;
+export type CreateFunction<TData, TResult = unknown> = (
+  data: TData
+) => Promise<TResult>;

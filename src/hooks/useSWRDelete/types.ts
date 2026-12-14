@@ -40,4 +40,6 @@
  *   return response.status;
  * };
  */
-export type DeleteFunction = (id: string | number) => Promise<unknown>;
+export type DeleteFunction<TResult = unknown> = (
+  id: string | number
+) => Promise<TResult>;

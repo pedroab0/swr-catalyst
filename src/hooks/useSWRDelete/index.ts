@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 
+import type { MutationError } from "@/errors";
 import type { MutateOptions, SWRKey } from "@/types";
 import type { DeleteFunction } from "./types";
 
@@ -9,8 +10,8 @@ import { useSWRMutationBase } from "../shared";
  * A hook for deleting data with SWR cache management and optimistic updates.
  *
  * @template TCache - The type of the cached data (e.g., `Todo[]` for a list of todos)
- * @template TResult - The type of the result returned by the delete API (e.g., `{ success: boolean }`)
- * @template TError - The type of error that might be thrown (defaults to `Error`)
+ * @template TError - The type of error that might be thrown (defaults to `MutationError`)
+ * @template TResult - The type returned by `deleteFunction` (inferred automatically)
  *
  * @param key - The structured SWR cache key to revalidate after deletion.
  *   Must be an object with `id`, optional `group`, and `data` properties, or `null`.
@@ -101,9 +102,13 @@ import { useSWRMutationBase } from "../shared";
  *
  * // Later, you can use mutateByGroup('user-data') to revalidate all related caches
  */
-export function useSWRDelete<TCache = unknown, TError = Error>(
+export function useSWRDelete<
+  TCache = unknown,
+  TError = MutationError,
+  TResult = unknown,
+>(
   key: SWRKey,
-  deleteFunction: DeleteFunction,
+  deleteFunction: DeleteFunction<TResult>,
   options: MutateOptions<TCache, string | number> = {}
 ) {
   const { error, execute, isMutating } = useSWRMutationBase<
