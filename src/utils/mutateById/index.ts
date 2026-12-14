@@ -17,16 +17,18 @@ import { isRevalidateOnly } from "../isRevalidateOnly";
  *
  * @param ids - A single ID string or an array of ID strings to match in SWR keys
  * @param newData - Optional new data to update matching caches with.
- *   If omitted, caches are revalidated without data update
+ *   If omitted, caches are refetched and keep their current data on screen meanwhile
  * @param options - Optional SWR mutator options:
- *   - `revalidate`: Whether to trigger revalidation (default: true if no newData, false otherwise)
+ *   - `revalidate`: Whether to trigger revalidation (default: true if no newData, false otherwise).
+ *     Without `newData`, `false` clears the matching caches
  *   - `populateCache`: Whether to update the cache with returned data
  *   - `rollbackOnError`: Whether to rollback on error
  *   - `optimisticData`: Data to use for optimistic UI updates
  * @param scopedMutate - Optional scoped `mutate` function from `useSWRConfig()` for custom
  *   `<SWRConfig provider={...}>` caches (defaults to SWR's global `mutate`)
  *
- * @returns Promise that resolves when all matching caches are updated
+ * @returns Promise that resolves when all matching caches are updated, including the refetch of
+ *   mounted keys when only revalidating
  * @throws {MutationError} Throws if the cache mutation fails, with context about the operation
  *
  * @example
@@ -55,6 +57,8 @@ import { isRevalidateOnly } from "../isRevalidateOnly";
  * - Only matches keys with a structured format (containing an `id` field)
  * - If `newData` is provided, default revalidation is disabled (set explicitly if needed)
  * - If `newData` is omitted, caches are revalidated from the server by default
+ *   and the other `options` are ignored. A failed refetch keeps the current data
+ * - Pass several IDs in one call to refetch them in parallel; awaited calls run one after another
  */
 export async function mutateById<T = unknown>(
   ids: string | string[],

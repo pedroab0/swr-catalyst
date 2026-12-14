@@ -54,8 +54,8 @@ async function revertOptimisticCache(params: {
  * Handles:
  * - Concurrent in-flight mutation counting for `isMutating`
  * - Optimistic cache updates and concurrency-aware rollback
- * - Revalidation after server success even if the component unmounts
- * - Separating revalidation failures from mutation rollbacks
+ * - Background revalidation after server success, even if the component unmounts:
+ *   `execute` does not wait for the refetch, and a failed refetch does not reject it
  * - Stable `execute` reference via callback refs
  *
  * @template TOptimisticPayload - Payload forwarded to `options.optimisticUpdate`

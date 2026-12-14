@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- `resetCache` accepts `{ revalidate: true }` as an optional third argument to refetch mounted keys after clearing them
+
+### Changed
+
+- `await mutateById()` and `await mutateByGroup()` without `newData` now resolve after matching mounted keys finish refetching
+- `trigger()` no longer waits for, or rejects because of, the background refetch on any supported SWR version
+
+### Fixed
+
+- Mutation hooks, `mutateById`, `mutateByGroup`, and `swrMutate` no longer clear cached data before revalidating. Data stays on screen during the refetch and is kept if it fails. Unmounted keys read with `useSWRImmutable` or `revalidateIfStale: false` therefore keep their cached data until it is cleared
+
 ## [0.4.0] - 2026-12-14
 
 ### Added

@@ -331,7 +331,7 @@ This library exports a set of hooks and utility functions to streamline your dat
 
 #### `useSWRCreate(key, createFunction, options)`
 
-A hook for creating new data. It handles optimistic updates, loading states, and revalidates the cache upon success.
+A hook for creating new data. It handles optimistic updates, loading states, and revalidates the cache in the background upon success: `trigger` resolves as soon as `createFunction` succeeds, and the current data stays on screen during the refetch.
 
 *   **`key`**: A `SWRKey` object that will be revalidated after creation.
 *   **`createFunction`**: An async function `(data: TData) => Promise<TResult>` that performs the API call.
@@ -374,13 +374,14 @@ A utility hook that memoizes an `SWRKey` using deep equality comparison. This pr
 Mutates all SWR cache entries whose key `id` matches one or more provided IDs.
 
 *   **`ids`**: A single ID string or an array of IDs.
-*   **`newData`** (optional): The new data to set for the matched keys (supports falsy values like `0`, `false`, `""`, `null`). If omitted (`undefined`), matching keys are revalidated.
-*   **`options`** (optional): SWR mutator options (`revalidate`, `populateCache`, etc.).
+*   **`newData`** (optional): The new data to set for the matched keys (supports falsy values like `0`, `false`, `""`, `null`). If omitted (`undefined`), matching keys are refetched and keep their current data on screen meanwhile.
+*   **`options`** (optional): SWR mutator options (`revalidate`, `populateCache`, etc.). Without `newData`, `{ revalidate: false }` clears the matching keys.
 *   **`scopedMutate`** (optional): Scoped `mutate` from `useSWRConfig()` when targeting a custom `<SWRConfig provider={...}>` cache (defaults to SWR's global `mutate`).
 
 **Example:**
 ```typescript
-// Revalidate all caches related to 'user' and 'profile'
+// Refetch all caches related to 'user' and 'profile' in parallel.
+// Resolves when the refetch of mounted keys finishes.
 await mutateById(['user', 'profile']);
 ```
 
@@ -389,27 +390,36 @@ await mutateById(['user', 'profile']);
 Mutates all SWR cache entries whose key `group` matches one or more provided group names.
 
 *   **`groups`**: A single group string or an array of groups.
-*   **`newData`** (optional): The new data to set for the matched keys (supports falsy values). If omitted (`undefined`), matching keys are revalidated.
-*   **`options`** (optional): SWR mutator options.
+*   **`newData`** (optional): The new data to set for the matched keys (supports falsy values). If omitted (`undefined`), matching keys are refetched and keep their current data on screen meanwhile.
+*   **`options`** (optional): SWR mutator options. Without `newData`, `{ revalidate: false }` clears the matching keys.
 *   **`scopedMutate`** (optional): Scoped `mutate` from `useSWRConfig()` for custom cache providers.
 
 **Example:**
 ```typescript
+// Refetch every cache in the 'user-data' group
+await mutateByGroup('user-data');
+
 // Update all caches in the 'user-data' group without revalidating
 await mutateByGroup('user-data', updatedData, { revalidate: false });
 ```
 
-#### `resetCache(preservedKeys, scopedMutate)`
+#### `resetCache(preservedKeys, scopedMutate, options)`
 
 Clears the entire SWR cache, with an option to preserve specific entries by their `id`.
 
 *   **`preservedKeys`** (optional): A single ID string or an array of IDs to exclude from the reset.
 *   **`scopedMutate`** (optional): Scoped `mutate` from `useSWRConfig()` for custom cache providers.
+*   **`options`** (optional): `{ revalidate: true }` refetches mounted keys after clearing them (default: `false`, which leaves mounted screens empty).
 
 **Example:**
 ```typescript
 // On logout, clear all data except for public content
 await resetCache(['public-posts', 'app-config']);
+
+// On tenant switch, clear and refetch what is on screen.
+// Update the session first: the refetch uses the current one.
+await updateSession({ companyId });
+await resetCache(['me', 'userCompanies'], undefined, { revalidate: true });
 ```
 
 #### `to(promise)`
@@ -437,8 +447,8 @@ A type-safe wrapper around SWR's `mutate` function that correctly handles the st
 
 *   **`mutate`**: The `mutate` function from `useSWRConfig()`.
 *   **`key`**: The `SWRKey` to mutate (or `null`).
-*   **`data`** (optional): The new data to update the cache with.
-*   **`options`** (optional): Boolean (`shouldRevalidate`) or SWR `MutatorOptions` object.
+*   **`data`** (optional): The new data to update the cache with. If omitted (`undefined`), the key is refetched and keeps its current data on screen meanwhile.
+*   **`options`** (optional): Boolean (`shouldRevalidate`) or SWR `MutatorOptions` object. Without `data`, `false` clears the key.
 
 **Example:**
 ```typescript
@@ -514,7 +524,7 @@ Detailed guide: `examples/demo/README.md`
 
 | Package | Minified | Minified + Gzipped |
 |---------|----------|-------------------|
-| swr-catalyst (ESM) | ~10.5KB | ~2.9KB |
+| swr-catalyst (ESM) | ~10.8KB | ~3.0KB |
 
 Zero dependencies beyond peer dependencies (`react` and `swr`).
 

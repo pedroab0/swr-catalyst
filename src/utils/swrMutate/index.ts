@@ -18,7 +18,8 @@ import { isRevalidateOnly } from "../isRevalidateOnly";
  * @param data - Optional new data to update the cache with
  * @param options - Optional boolean (`shouldRevalidate`) or SWR `MutatorOptions` object (default: `true`)
  *
- * @returns Promise that resolves when the mutation is complete
+ * @returns Promise that resolves when the mutation is complete, including the refetch when only
+ *   revalidating
  *
  * @example
  * // Revalidate a specific cache key
@@ -44,7 +45,8 @@ import { isRevalidateOnly } from "../isRevalidateOnly";
  * - This function uses a type assertion because SWR's TypeScript definitions are restrictive
  * - SWR's runtime handles object keys via `unstable_serialize()` internally
  * - When `data` is provided and `shouldRevalidate` is false, performs optimistic update
- * - When `data` is undefined (or not provided), triggers revalidation from server
+ * - When `data` is undefined (or not provided), refetches and keeps the current data on screen meanwhile
+ * - When `data` is undefined and revalidation is disabled, clears the cache entry
  * - This is an internal utility used by all mutation hooks
  * - The revalidation behavior depends on SWR's configuration (dedupingInterval, etc.)
  */
