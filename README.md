@@ -322,6 +322,11 @@ const { trigger: createTodo } = useSWRCreate(
 
 This library exports a set of hooks and utility functions to streamline your data mutation workflow.
 
+### Exported Types
+
+`swr-catalyst` also exports its core TypeScript types from the package entrypoint:
+`SWRKey`, `MutateOptions`, `CreateFunction`, `UpdateFunction`, `DeleteFunction`, `MutationOperation`, and `MutationErrorContext`.
+
 ### Hooks
 
 #### `useSWRCreate(key, createFunction, options)`

@@ -28,11 +28,17 @@ This project uses Vitest and Playwright for testing with three types of tests:
 
 | Command | Description |
 |---------|-------------|
+| `npm run lint` | Check linting and formatting with Biome |
+| `npm run lint:fix` | Auto-fix linting and formatting with Biome |
+| `npm run typecheck` | Type-check library (`tsconfig.json`) and demo (`examples/demo/tsconfig.json`) |
+| `npm run build` | Build library bundles and TypeScript declarations (`dist/`) |
+| `npm run size` | Check bundle size budgets against `.size-limit.json` |
 | `npm test` | Run tests in watch mode |
 | `npm run test:unit` | Run unit tests only |
 | `npm run test:integration` | Run integration tests only |
 | `npm run test:coverage` | Run all tests with coverage report |
 | `npm run demo:dev` | Run the demo app locally |
+| `npm run demo:build` | Build the demo app |
 | `npm run demo:test` | Run E2E tests for the demo |
 | `npm run demo:test:ui` | Run E2E tests in interactive UI mode |
 | `npm run demo:test:update` | Update local baseline screenshots |

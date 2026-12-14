@@ -23,7 +23,8 @@ The demo app follows a feature-based folder structure to ensure maintainability 
   - `timeline`: Event tracking and replay.
   - `cache`: Cache viewing and diffing.
   - `core`: Shared layout components (header, toasts, overlays).
-- **`src/hooks/useAppController.ts`**: A central orchestration hook that manages the unified event reporting and global state transitions.
+- **`src/hooks/`**: Shared orchestration hooks (`useAppController.ts` for event reporting and global state transitions, `useTrackedAction.ts` for tracked cache diffs and error capture).
+- **`src/testUtils/`**: Shared Vitest isolation helpers (`demoTestHelpers.tsx`) for resetting demo state and isolating SWR cache per test.
 - **Path Aliases**: Uses the `@demo/` alias for clean, absolute imports within the demo source.
 
 ## Start

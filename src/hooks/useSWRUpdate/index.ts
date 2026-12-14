@@ -16,8 +16,8 @@ import { useSWRMutationBase } from "../shared";
  *
  * @param key - The structured SWR cache key to revalidate after update.
  *   Must be an object with `id`, optional `group`, and `data` properties, or `null`.
- *   **Important:** The `key` object should have a stable reference (use `useMemo` if creating inline).
- *   The `data` property should be a primitive value (string, number) or a stable reference.
+ *   Key identity is stabilized internally via structural deep equality (`useStableKey`),
+ *   so inline objects (including nested `data`) do not require `useMemo`.
  *   Example: `{ id: 'todos', group: 'lists', data: '/api/todos' }`
  *
  * @param updateFunction - The async function that performs the API update call.
@@ -27,7 +27,7 @@ import { useSWRMutationBase } from "../shared";
  * @param options - Optional configuration:
  *   - `optimisticUpdate`: Function to update cache immediately before API call completes.
  *     Receives `(currentData, { id, data })` and should return the optimistically updated cache.
- *     Example: `(todos, { id, data }) => todos.map(t => t.id === id ? { ...t, ...data } : t)`
+ *     Example: `(todos, { id, data }) => (todos ?? []).map(t => t.id === id ? { ...t, ...data } : t)`
  *   - `rollbackOnError`: Whether to revert optimistic update if API fails (default: `true`)
  *
  * @returns An object containing:
@@ -51,7 +51,7 @@ import { useSWRMutationBase } from "../shared";
  *   updateTodoAPI,
  *   {
  *     optimisticUpdate: (todos, { id, data }) =>
- *       todos.map(todo =>
+ *       (todos ?? []).map(todo =>
  *         todo.id === id ? { ...todo, ...data } : todo
  *       ),
  *     rollbackOnError: true
@@ -101,7 +101,7 @@ import { useSWRMutationBase } from "../shared";
  *   updateTodoAPI,
  *   {
  *     optimisticUpdate: (todos, { id, data }) =>
- *       todos.map(t => t.id === id ? { ...t, ...data } : t)
+ *       (todos ?? []).map(t => t.id === id ? { ...t, ...data } : t)
  *   }
  * );
  *

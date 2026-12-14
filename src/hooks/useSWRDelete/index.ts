@@ -15,8 +15,8 @@ import { useSWRMutationBase } from "../shared";
  *
  * @param key - The structured SWR cache key to revalidate after deletion.
  *   Must be an object with `id`, optional `group`, and `data` properties, or `null`.
- *   **Important:** The `key` object should have a stable reference (use `useMemo` if creating inline).
- *   The `data` property should be a primitive value (string, number) or a stable reference.
+ *   Key identity is stabilized internally via structural deep equality (`useStableKey`),
+ *   so inline objects (including nested `data`) do not require `useMemo`.
  *   Example: `{ id: 'todos', group: 'lists', data: '/api/todos' }`
  *
  * @param deleteFunction - The async function that performs the API delete call.
@@ -26,7 +26,7 @@ import { useSWRMutationBase } from "../shared";
  * @param options - Optional configuration:
  *   - `optimisticUpdate`: Function to update cache immediately before API call completes.
  *     Receives `(currentData, itemId)` and should return the optimistically updated cache.
- *     Example: `(todos, id) => todos.filter(todo => todo.id !== id)`
+ *     Example: `(todos, id) => (todos ?? []).filter(todo => todo.id !== id)`
  *   - `rollbackOnError`: Whether to revert optimistic update if API fails (default: `true`)
  *
  * @returns An object containing:
@@ -50,7 +50,7 @@ import { useSWRMutationBase } from "../shared";
  *   deleteTodoAPI,
  *   {
  *     optimisticUpdate: (todos, todoId) =>
- *       todos.filter(todo => todo.id !== todoId),
+ *       (todos ?? []).filter(todo => todo.id !== todoId),
  *     rollbackOnError: true
  *   }
  * );
