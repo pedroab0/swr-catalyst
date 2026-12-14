@@ -1,69 +1,21 @@
-type MutationErrorLike = {
-  name?: string;
-  message?: string;
-  getUserMessage?: () => string;
-  isNetworkError?: () => boolean;
-  isValidationError?: () => boolean;
-  toJSON?: () => unknown;
-};
+import { getDemoErrorMessage } from "@demo/utils/formatError";
+import { isMutationError } from "swr-catalyst";
 
 type ErrorInspectorProps = {
   error: unknown | null;
   onClear: () => void;
 };
 
-function isMutationErrorLike(error: unknown): error is MutationErrorLike {
-  return Boolean(error && typeof error === "object" && "message" in error);
-}
-
 function getMessage(error: unknown): string {
   if (error instanceof Error) {
-    return error.message;
-  }
-
-  if (isMutationErrorLike(error) && typeof error.message === "string") {
     return error.message;
   }
 
   return String(error);
 }
 
-function getUserMessage(error: unknown): string {
-  if (
-    isMutationErrorLike(error) &&
-    typeof error.getUserMessage === "function"
-  ) {
-    return error.getUserMessage();
-  }
-
-  return getMessage(error);
-}
-
-function detectNetworkError(error: unknown): boolean {
-  if (
-    isMutationErrorLike(error) &&
-    typeof error.isNetworkError === "function"
-  ) {
-    return error.isNetworkError();
-  }
-
-  return getMessage(error).toLowerCase().includes("network");
-}
-
-function detectValidationError(error: unknown): boolean {
-  if (
-    isMutationErrorLike(error) &&
-    typeof error.isValidationError === "function"
-  ) {
-    return error.isValidationError();
-  }
-
-  const message = getMessage(error).toLowerCase();
-  return message.includes("validation") || message.includes("invalid");
-}
-
 function serializeError(error: unknown): string {
-  if (isMutationErrorLike(error) && typeof error.toJSON === "function") {
+  if (isMutationError(error)) {
     return JSON.stringify(error.toJSON(), null, 2);
   }
 
@@ -100,10 +52,11 @@ export function ErrorInspector({ error, onClear }: ErrorInspectorProps) {
     );
   }
 
-  const errorName =
-    isMutationErrorLike(error) && typeof error.name === "string"
-      ? error.name
-      : "UnknownError";
+  const errorName = error instanceof Error ? error.name : "UnknownError";
+  const isNetwork = isMutationError(error) ? error.isNetworkError() : false;
+  const isValidation = isMutationError(error)
+    ? error.isValidationError()
+    : false;
 
   return (
     <section className="panel">
@@ -114,8 +67,8 @@ export function ErrorInspector({ error, onClear }: ErrorInspectorProps) {
         </button>
       </div>
       <p className="muted">
-        This panel accepts strict MutationError instances and
-        mutation-error-like objects with equivalent shape.
+        This panel inspects MutationError instances and falls back cleanly for
+        generic errors.
       </p>
 
       <dl className="detailsList">
@@ -129,15 +82,15 @@ export function ErrorInspector({ error, onClear }: ErrorInspectorProps) {
         </div>
         <div>
           <dt>User message</dt>
-          <dd>{getUserMessage(error)}</dd>
+          <dd>{getDemoErrorMessage(error)}</dd>
         </div>
         <div>
           <dt>Network error?</dt>
-          <dd>{detectNetworkError(error) ? "yes" : "no"}</dd>
+          <dd>{isNetwork ? "yes" : "no"}</dd>
         </div>
         <div>
           <dt>Validation error?</dt>
-          <dd>{detectValidationError(error) ? "yes" : "no"}</dd>
+          <dd>{isValidation ? "yes" : "no"}</dd>
         </div>
       </dl>
 

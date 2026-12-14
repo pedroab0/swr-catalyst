@@ -1,11 +1,10 @@
-import { useCacheSnapshots } from "@demo/features/cache/useCacheSnapshots";
+import { useTrackedAction } from "@demo/hooks/useTrackedAction";
 import { appConfigKey, todosKey, todosSummaryKey } from "@demo/keys";
-import type { DemoEventInput, Todo } from "@demo/types";
-import { useState } from "react";
+import type { AppEventInput, Todo } from "@demo/types";
+import { useEffect, useRef, useState } from "react";
 import { type Key, unstable_serialize, useSWRConfig } from "swr";
 import {
   extractSWRKey,
-  MutationError,
   mutateByGroup,
   mutateById,
   resetCache,
@@ -13,14 +12,8 @@ import {
   swrMutate,
 } from "swr-catalyst";
 
-type CacheEntryValue<TData> = {
-  data?: TData;
-};
-
-type UtilitiesEventInput = Omit<DemoEventInput, "dataMode" | "scenario">;
-
 type UtilitiesSectionProps = {
-  onActionEvent: (event: UtilitiesEventInput) => void;
+  onActionEvent: (event: AppEventInput) => void;
   onMutationError: (error: unknown) => void;
 };
 
@@ -31,25 +24,11 @@ function parseCommaSeparatedList(value: string): string[] {
     .filter(Boolean);
 }
 
-function resolveTodosFromCache(entry: unknown): Todo[] {
-  if (Array.isArray(entry)) {
-    return entry as Todo[];
-  }
-
-  if (entry && typeof entry === "object" && "data" in entry) {
-    const withData = entry as CacheEntryValue<Todo[]>;
-    return Array.isArray(withData.data) ? withData.data : [];
-  }
-
-  return [];
-}
-
 export function UtilitiesSection({
   onActionEvent,
   onMutationError,
 }: UtilitiesSectionProps) {
   const { cache, mutate } = useSWRConfig();
-  const { takeSnapshot, createDiff } = useCacheSnapshots();
 
   const [statusMessage, setStatusMessage] = useState(
     "No utility action executed yet."
@@ -63,83 +42,31 @@ export function UtilitiesSection({
     "Injected via swrMutate()"
   );
 
-  function readTodosFromCache() {
-    const cacheEntry = swrGetCache(cache, todosKey);
-    return resolveTodosFromCache(cacheEntry);
+  const injectedIdRef = useRef(-1000);
+
+  const runTrackedUtility = useTrackedAction({
+    category: "utilities",
+    onActionEvent,
+    onErrorStatus: (message) => {
+      setStatusMessage(`Utility failed: ${message}`);
+    },
+    onMutationError,
+    onSuccessStatus: (message) => {
+      setStatusMessage(message);
+    },
+  });
+
+  function readTodosFromCache(): Todo[] {
+    const entry = swrGetCache(cache, todosKey);
+    return Array.isArray(entry?.data) ? (entry.data as Todo[]) : [];
   }
 
   function readAndDisplayCache() {
     setCacheValue(JSON.stringify(readTodosFromCache(), null, 2));
   }
 
-  function captureMutationError(error: unknown) {
-    onMutationError(error);
-
-    if (error instanceof MutationError) {
-      setStatusMessage(`Utility failed: ${error.getUserMessage()}`);
-      return;
-    }
-
-    if (error instanceof Error) {
-      setStatusMessage(`Utility failed: ${error.message}`);
-      return;
-    }
-
-    setStatusMessage("Utility failed with unknown error.");
-  }
-
-  async function runTrackedUtility<TResult>(params: {
-    action: string;
-    payloadSummary?: string;
-    keyRefs: string[];
-    execute: () => Promise<TResult>;
-    resultSummary: (result: TResult) => string;
-    replayable?: boolean;
-    replayAction?: () => Promise<void>;
-  }) {
-    const before = takeSnapshot();
-
-    try {
-      const result = await params.execute();
-      const after = takeSnapshot();
-      const message = params.resultSummary(result);
-
-      setStatusMessage(message);
-      onActionEvent({
-        action: params.action,
-        cacheDiff: createDiff(before, after),
-        category: "utilities",
-        keyRefs: params.keyRefs,
-        payloadSummary: params.payloadSummary,
-        replayAction: params.replayAction,
-        replayable: Boolean(params.replayable),
-        resultSummary: message,
-        status: "success",
-      });
-
-      return result;
-    } catch (error) {
-      const after = takeSnapshot();
-      const errorMessage =
-        error instanceof Error ? error.message : "Unknown utility error.";
-
-      captureMutationError(error);
-      onActionEvent({
-        action: params.action,
-        cacheDiff: createDiff(before, after),
-        category: "utilities",
-        errorSummary: errorMessage,
-        keyRefs: params.keyRefs,
-        payloadSummary: params.payloadSummary,
-        status: "error",
-      });
-
-      return null;
-    }
-  }
-
-  async function revalidateById() {
-    const ids = parseCommaSeparatedList(targetIdsInput);
+  async function revalidateById(idsOverride?: string[]) {
+    const ids = idsOverride ?? parseCommaSeparatedList(targetIdsInput);
     if (ids.length === 0) {
       setStatusMessage("Provide at least one id (comma-separated).");
       return;
@@ -148,13 +75,12 @@ export function UtilitiesSection({
     await runTrackedUtility({
       action: "mutateById revalidate",
       execute: async () => {
-        await mutateById(ids.length === 1 ? ids[0] : ids);
+        await mutateById(ids, undefined, undefined, mutate);
         return ids;
       },
-      keyRefs: ids,
       payloadSummary: ids.join(", "),
       replayAction: async () => {
-        await revalidateById();
+        await revalidateByIdRef.current(ids);
       },
       replayable: true,
       resultSummary: (result) =>
@@ -162,8 +88,8 @@ export function UtilitiesSection({
     });
   }
 
-  async function revalidateByGroup() {
-    const groups = parseCommaSeparatedList(targetGroupsInput);
+  async function revalidateByGroup(groupsOverride?: string[]) {
+    const groups = groupsOverride ?? parseCommaSeparatedList(targetGroupsInput);
     if (groups.length === 0) {
       setStatusMessage("Provide at least one group (comma-separated).");
       return;
@@ -172,13 +98,12 @@ export function UtilitiesSection({
     await runTrackedUtility({
       action: "mutateByGroup revalidate",
       execute: async () => {
-        await mutateByGroup(groups.length === 1 ? groups[0] : groups);
+        await mutateByGroup(groups, undefined, undefined, mutate);
         return groups;
       },
-      keyRefs: groups,
       payloadSummary: groups.join(", "),
       replayAction: async () => {
-        await revalidateByGroup();
+        await revalidateByGroupRef.current(groups);
       },
       replayable: true,
       resultSummary: (result) =>
@@ -201,16 +126,13 @@ export function UtilitiesSection({
     await runTrackedUtility({
       action: "mutateById update without revalidate",
       execute: async () => {
-        await mutateById("todos", nextTodos, {
-          revalidate: false,
-        });
+        await mutateById("todos", nextTodos, { revalidate: false }, mutate);
         readAndDisplayCache();
         return nextTodos;
       },
-      keyRefs: ["todos"],
       payloadSummary: `todos count=${currentTodos.length}`,
       replayAction: async () => {
-        await updateByIdWithoutRevalidate();
+        await updateByIdWithoutRevalidateRef.current();
       },
       replayable: true,
       resultSummary: (result) =>
@@ -218,13 +140,17 @@ export function UtilitiesSection({
     });
   }
 
-  async function writeWithSWRMutate() {
+  async function writeWithSWRMutate(titleOverride?: string) {
     const currentTodos = readTodosFromCache();
+    const resolvedTitle =
+      (titleOverride ?? injectedTitle).trim() || "Injected via swrMutate()";
+    injectedIdRef.current -= 1;
+
     const optimisticTodo: Todo = {
       completed: false,
-      id: Date.now(),
+      id: injectedIdRef.current,
       optimistic: true,
-      title: injectedTitle.trim() || "Injected via swrMutate()",
+      title: resolvedTitle,
     };
 
     await runTrackedUtility({
@@ -239,10 +165,9 @@ export function UtilitiesSection({
         readAndDisplayCache();
         return optimisticTodo;
       },
-      keyRefs: ["todos"],
       payloadSummary: JSON.stringify(optimisticTodo),
       replayAction: async () => {
-        await writeWithSWRMutate();
+        await writeWithSWRMutateRef.current(resolvedTitle);
       },
       replayable: true,
       resultSummary: (result) =>
@@ -254,22 +179,23 @@ export function UtilitiesSection({
     await runTrackedUtility({
       action: "resetCache preserve app-config",
       execute: async () => {
-        await resetCache(["app-config"]);
-        await mutate(todosKey);
-        await mutate(todosSummaryKey);
+        await resetCache(["app-config"], mutate);
+        await Promise.all([mutate(todosKey), mutate(todosSummaryKey)]);
         readAndDisplayCache();
         return true;
       },
-      keyRefs: ["app-config"],
       payloadSummary: "preserve=app-config",
       resultSummary: () =>
         "resetCache cleared entries except app-config and refetched todo caches.",
     });
   }
 
-  async function runBatchScenario() {
-    const ids = parseCommaSeparatedList(targetIdsInput);
-    const groups = parseCommaSeparatedList(targetGroupsInput);
+  async function runBatchScenario(
+    idsOverride?: string[],
+    groupsOverride?: string[]
+  ) {
+    const ids = idsOverride ?? parseCommaSeparatedList(targetIdsInput);
+    const groups = groupsOverride ?? parseCommaSeparatedList(targetGroupsInput);
 
     if (ids.length === 0 && groups.length === 0) {
       setStatusMessage("Provide at least one id or group for batch scenario.");
@@ -280,11 +206,11 @@ export function UtilitiesSection({
       action: "Run utilities batch scenario",
       execute: async () => {
         if (ids.length > 0) {
-          await mutateById(ids.length === 1 ? ids[0] : ids);
+          await mutateById(ids, undefined, undefined, mutate);
         }
 
         if (groups.length > 0) {
-          await mutateByGroup(groups.length === 1 ? groups[0] : groups);
+          await mutateByGroup(groups, undefined, undefined, mutate);
         }
 
         readAndDisplayCache();
@@ -294,10 +220,9 @@ export function UtilitiesSection({
           ids,
         };
       },
-      keyRefs: [...ids, ...groups],
       payloadSummary: `ids=[${ids.join(", ")}], groups=[${groups.join(", ")}]`,
       replayAction: async () => {
-        await runBatchScenario();
+        await runBatchScenarioRef.current(ids, groups);
       },
       replayable: true,
       resultSummary: (result) =>
@@ -305,21 +230,30 @@ export function UtilitiesSection({
     });
   }
 
+  const revalidateByIdRef = useRef(revalidateById);
+  const revalidateByGroupRef = useRef(revalidateByGroup);
+  const updateByIdWithoutRevalidateRef = useRef(updateByIdWithoutRevalidate);
+  const writeWithSWRMutateRef = useRef(writeWithSWRMutate);
+  const runBatchScenarioRef = useRef(runBatchScenario);
+
+  useEffect(() => {
+    revalidateByIdRef.current = revalidateById;
+    revalidateByGroupRef.current = revalidateByGroup;
+    updateByIdWithoutRevalidateRef.current = updateByIdWithoutRevalidate;
+    writeWithSWRMutateRef.current = writeWithSWRMutate;
+    runBatchScenarioRef.current = runBatchScenario;
+  });
+
   function parseSerializedKey() {
-    const before = takeSnapshot();
     const serialized = unstable_serialize(todosSummaryKey as Key);
     const extracted = extractSWRKey(serialized);
 
     setSerializedKey(serialized);
     setExtractedKey(JSON.stringify(extracted, null, 2));
 
-    const after = takeSnapshot();
-
     onActionEvent({
       action: "extractSWRKey parse",
-      cacheDiff: createDiff(before, after),
       category: "utilities",
-      keyRefs: ["todos-summary"],
       payloadSummary: "todos-summary",
       resultSummary: "Serialized key parsed with extractSWRKey.",
       status: "info",
@@ -329,18 +263,14 @@ export function UtilitiesSection({
   }
 
   function inspectConfigCache() {
-    const before = takeSnapshot();
     const configEntry = swrGetCache(cache, appConfigKey);
     const message = `Config cache entry: ${JSON.stringify(configEntry ?? null, null, 2)}`;
 
     setStatusMessage(message);
 
-    const after = takeSnapshot();
     onActionEvent({
       action: "Inspect app-config cache",
-      cacheDiff: createDiff(before, after),
       category: "utilities",
-      keyRefs: ["app-config"],
       resultSummary: "Read app-config cache entry.",
       status: "info",
     });

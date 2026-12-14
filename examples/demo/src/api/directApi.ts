@@ -1,4 +1,9 @@
-import { getScenario } from "@demo/features/scenario/scenario";
+import {
+  getValidationErrorMessage,
+  isNetworkFailureMode,
+  isValidationFailureMode,
+  maybeDelay,
+} from "@demo/features/scenario/scenarioRules";
 import {
   createTodo,
   deleteTodo,
@@ -15,29 +20,18 @@ import type {
   TodoUpdate,
 } from "@demo/types";
 
-async function maybeDelay() {
-  const { delayMs } = getScenario();
-  if (delayMs > 0) {
-    await new Promise((resolve) => setTimeout(resolve, delayMs));
-  }
-}
-
 function failNetworkIfNeeded() {
-  if (getScenario().failureMode === "network") {
+  if (isNetworkFailureMode()) {
     throw new Error("Network request failed.");
   }
 }
 
-function failValidationIfNeeded(title?: string) {
-  if (getScenario().failureMode !== "validation") {
+function failValidationIfNeeded(title?: string, requireTitle = true) {
+  if (!isValidationFailureMode()) {
     return;
   }
 
-  if (!title || title.trim().length < 3) {
-    throw new Error("Title must have at least 3 characters.");
-  }
-
-  throw new Error("Validation mode enabled. Use normal mode to continue.");
+  throw new Error(getValidationErrorMessage(title, requireTitle));
 }
 
 export async function getTodosDirect(): Promise<Todo[]> {
@@ -61,7 +55,7 @@ export async function getAppConfigDirect(): Promise<AppConfig> {
 export async function createTodoDirect(input: TodoInput): Promise<Todo> {
   await maybeDelay();
   failNetworkIfNeeded();
-  failValidationIfNeeded(input.title);
+  failValidationIfNeeded(input.title, true);
   return createTodo(input);
 }
 
@@ -71,7 +65,7 @@ export async function updateTodoDirect(
 ): Promise<Todo> {
   await maybeDelay();
   failNetworkIfNeeded();
-  failValidationIfNeeded(update.title);
+  failValidationIfNeeded(update.title, false);
 
   const updated = updateTodo(Number(id), update);
   if (!updated) {

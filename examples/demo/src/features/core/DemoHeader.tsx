@@ -1,9 +1,21 @@
 import type {
   AppConfig,
   DemoDataMode,
+  DemoScenario,
   FailureMode,
   TodosSummary,
 } from "@demo/types";
+import { getDemoErrorMessage } from "@demo/utils/formatError";
+
+const MIN_DELAY_MS = 0;
+const MAX_DELAY_MS = 3000;
+
+function clampDelay(value: number): number {
+  if (!Number.isFinite(value)) {
+    return MIN_DELAY_MS;
+  }
+  return Math.min(MAX_DELAY_MS, Math.max(MIN_DELAY_MS, value));
+}
 
 type DemoHeaderProps = {
   appConfig?: AppConfig;
@@ -14,7 +26,7 @@ type DemoHeaderProps = {
   onDelayChange: (delay: number) => void;
   onFailureModeChange: (mode: FailureMode) => void;
   onResetClick: () => void;
-  scenario: { failureMode: FailureMode; delayMs: number };
+  scenario: DemoScenario;
   summary?: TodosSummary;
   summaryError: unknown;
   summaryLoading: boolean;
@@ -66,7 +78,9 @@ export function DemoHeader({
           <input
             max={3000}
             min={0}
-            onChange={(event) => onDelayChange(Number(event.target.value) || 0)}
+            onChange={(event) =>
+              onDelayChange(clampDelay(Number(event.target.value)))
+            }
             step={100}
             type="number"
             value={scenario.delayMs}
@@ -111,10 +125,14 @@ export function DemoHeader({
       </dl>
 
       {summaryError ? (
-        <p className="error">Summary error: {String(summaryError)}</p>
+        <p className="error">
+          Summary error: {getDemoErrorMessage(summaryError)}
+        </p>
       ) : null}
       {configError ? (
-        <p className="error">Config error: {String(configError)}</p>
+        <p className="error">
+          Config error: {getDemoErrorMessage(configError)}
+        </p>
       ) : null}
 
       <h2>Structured keys (SWRKey)</h2>

@@ -5,38 +5,18 @@ import {
   fetchTodosSummary,
   updateTodoApi,
 } from "@demo/api/fetchers";
-import { useCacheSnapshots } from "@demo/features/cache/useCacheSnapshots";
+import { useTrackedAction } from "@demo/hooks/useTrackedAction";
 import { todosKey, todosSummaryKey } from "@demo/keys";
-import type { DemoEventInput, Todo, TodoInput, TodoUpdate } from "@demo/types";
-import { type SyntheticEvent, useState } from "react";
+import type { AppEventInput, Todo, TodoInput, TodoUpdate } from "@demo/types";
+import { getDemoErrorMessage } from "@demo/utils/formatError";
+import { type SyntheticEvent, useEffect, useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
-import {
-  MutationError,
-  type SWRKey,
-  to,
-  useSWRCreate,
-  useSWRDelete,
-  useSWRUpdate,
-} from "swr-catalyst";
-
-type TodoSectionEventInput = Omit<DemoEventInput, "dataMode" | "scenario">;
+import { to, useSWRCreate, useSWRDelete, useSWRUpdate } from "swr-catalyst";
 
 type TodoSectionProps = {
-  onActionEvent: (event: TodoSectionEventInput) => void;
+  onActionEvent: (event: AppEventInput) => void;
   onMutationError: (error: unknown) => void;
 };
-
-function getErrorMessage(error: unknown): string {
-  if (error instanceof MutationError) {
-    return error.getUserMessage();
-  }
-
-  if (error instanceof Error) {
-    return error.message;
-  }
-
-  return "Unexpected error";
-}
 
 export function TodoSection({
   onActionEvent,
@@ -52,9 +32,10 @@ export function TodoSection({
     null
   );
   const [lastAction, setLastAction] = useState("No hook action executed yet.");
+  const [latestMutationError, setLatestMutationError] = useState<unknown>(null);
 
+  const optimisticIdRef = useRef(0);
   const { mutate } = useSWRConfig();
-  const { takeSnapshot, createDiff } = useCacheSnapshots();
 
   const {
     data: todos = [],
@@ -62,23 +43,27 @@ export function TodoSection({
     error: fetchError,
   } = useSWR<Todo[]>(todosKey, fetchTodos);
 
-  // useSWRCreate currently ties key `data` generic to mutation payload type.
-  // Cast keeps strong payload typing in the demo without changing library types.
-  const createKey = todosKey as unknown as SWRKey<TodoInput>;
+  const todosRef = useRef(todos);
+  useEffect(() => {
+    todosRef.current = todos;
+  });
 
   const createMutation = useSWRCreate<TodoInput, Todo[]>(
-    createKey,
+    todosKey,
     createTodoApi,
     {
-      optimisticUpdate: (currentTodos, input) => [
-        ...(currentTodos ?? []),
-        {
-          completed: Boolean(input.completed),
-          id: Date.now(),
-          optimistic: true,
-          title: input.title,
-        },
-      ],
+      optimisticUpdate: (currentTodos, input) => {
+        optimisticIdRef.current -= 1;
+        return [
+          ...(currentTodos ?? []),
+          {
+            completed: Boolean(input.completed),
+            id: optimisticIdRef.current,
+            optimistic: true,
+            title: input.title,
+          },
+        ];
+      },
       rollbackOnError: true,
     }
   );
@@ -101,72 +86,31 @@ export function TodoSection({
     rollbackOnError: true,
   });
 
-  async function syncTodosCache() {
-    const [todosResult, todosError] = await to(fetchTodos());
-    if (todosError || !todosResult) {
-      throw todosError ?? new Error("Failed to refresh todos cache.");
-    }
+  const runTrackedHookAction = useTrackedAction({
+    category: "hooks",
+    onActionEvent,
+    onErrorStatus: (message, action) => {
+      setLastAction(`${action} failed: ${message}`);
+    },
+    onMutationError: (error) => {
+      setLatestMutationError(error);
+      onMutationError(error);
+    },
+    onSuccessStatus: () => {
+      setLatestMutationError(null);
+    },
+  });
 
+  async function syncSummaryCache() {
     const [summaryResult, summaryError] = await to(fetchTodosSummary());
-    if (summaryError || !summaryResult) {
-      throw summaryError ?? new Error("Failed to refresh summary cache.");
+    if (summaryError !== null) {
+      throw summaryError;
     }
 
-    await mutate(todosKey, todosResult, { revalidate: false });
     await mutate(todosSummaryKey, summaryResult, { revalidate: false });
   }
 
-  async function runTrackedHookAction<TResult>(params: {
-    action: string;
-    payloadSummary?: string;
-    execute: () => Promise<TResult>;
-    resultSummary: (result: TResult) => string;
-    replayable?: boolean;
-    replayAction?: () => Promise<void>;
-  }) {
-    const before = takeSnapshot();
-
-    try {
-      const result = await params.execute();
-      const after = takeSnapshot();
-
-      const nextActionMessage = `${params.action} succeeded.`;
-      setLastAction(nextActionMessage);
-
-      onActionEvent({
-        action: params.action,
-        cacheDiff: createDiff(before, after),
-        category: "hooks",
-        keyRefs: ["todos", "todos-summary"],
-        payloadSummary: params.payloadSummary,
-        replayAction: params.replayAction,
-        replayable: Boolean(params.replayable),
-        resultSummary: params.resultSummary(result),
-        status: "success",
-      });
-
-      return result;
-    } catch (error) {
-      const after = takeSnapshot();
-      const errorMessage = getErrorMessage(error);
-
-      setLastAction(`${params.action} failed: ${errorMessage}`);
-      onMutationError(error);
-      onActionEvent({
-        action: params.action,
-        cacheDiff: createDiff(before, after),
-        category: "hooks",
-        errorSummary: errorMessage,
-        keyRefs: ["todos", "todos-summary"],
-        payloadSummary: params.payloadSummary,
-        status: "error",
-      });
-
-      return null;
-    }
-  }
-
-  async function createTodoFromTitle(title: string) {
+  async function createTodoFromTitle(title: string, clearInput = false) {
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
       return;
@@ -179,13 +123,17 @@ export function TodoSection({
           completed: false,
           title: trimmedTitle,
         });
-        await syncTodosCache();
-        setNewTitle("");
+        await syncSummaryCache();
+        if (clearInput) {
+          setNewTitle((current) =>
+            current.trim() === trimmedTitle ? "" : current
+          );
+        }
         return createdTodo;
       },
       payloadSummary: `title=${JSON.stringify(trimmedTitle)}`,
       replayAction: async () => {
-        await createTodoFromTitle(trimmedTitle);
+        await createTodoFromTitleRef.current(trimmedTitle, false);
       },
       replayable: true,
       resultSummary: () => `Created title=${JSON.stringify(trimmedTitle)}.`,
@@ -196,35 +144,48 @@ export function TodoSection({
     }
   }
 
-  async function toggleTodo(todo: Todo) {
-    setActiveUpdateTodoId(todo.id);
+  async function toggleTodoById(todoId: number) {
+    const currentTodo = todosRef.current.find((item) => item.id === todoId);
+    if (!currentTodo) {
+      return;
+    }
+
+    const nextCompleted = !currentTodo.completed;
+    setActiveUpdateTodoId(todoId);
 
     try {
       const updated = await runTrackedHookAction({
         action: "Toggle todo",
         execute: async () => {
-          const updatedTodo = await updateMutation.trigger(todo.id, {
-            completed: !todo.completed,
+          const updatedTodo = await updateMutation.trigger(todoId, {
+            completed: nextCompleted,
           });
-          await syncTodosCache();
+          await syncSummaryCache();
           return updatedTodo;
         },
-        payloadSummary: `id=${todo.id}, completed=${String(!todo.completed)}`,
+        payloadSummary: `id=${todoId}, completed=${String(nextCompleted)}`,
         replayAction: async () => {
-          await toggleTodo(todo);
+          await toggleTodoByIdRef.current(todoId);
         },
         replayable: true,
         resultSummary: () =>
-          `Todo ${todo.id} completed toggled to ${String(!todo.completed)}.`,
+          `Todo ${todoId} completed toggled to ${String(nextCompleted)}.`,
       });
 
       if (updated) {
-        setLastAction(`Toggled "${todo.title}".`);
+        setLastAction(`Toggled "${currentTodo.title}".`);
       }
     } finally {
-      setActiveUpdateTodoId(null);
+      setActiveUpdateTodoId((current) => (current === todoId ? null : current));
     }
   }
+
+  const createTodoFromTitleRef = useRef(createTodoFromTitle);
+  const toggleTodoByIdRef = useRef(toggleTodoById);
+  useEffect(() => {
+    createTodoFromTitleRef.current = createTodoFromTitle;
+    toggleTodoByIdRef.current = toggleTodoById;
+  });
 
   function startRename(todo: Todo) {
     setEditingTodoId(todo.id);
@@ -252,7 +213,7 @@ export function TodoSection({
           const updatedTodo = await updateMutation.trigger(todo.id, {
             title: nextTitle,
           });
-          await syncTodosCache();
+          await syncSummaryCache();
           return updatedTodo;
         },
         payloadSummary: `id=${todo.id}, title=${JSON.stringify(nextTitle)}`,
@@ -265,7 +226,9 @@ export function TodoSection({
         setLastAction(`Renamed item to "${nextTitle}".`);
       }
     } finally {
-      setActiveUpdateTodoId(null);
+      setActiveUpdateTodoId((current) =>
+        current === todo.id ? null : current
+      );
     }
   }
 
@@ -277,7 +240,7 @@ export function TodoSection({
         action: "Delete todo",
         execute: async () => {
           const deletedResult = await deleteMutation.trigger(id);
-          await syncTodosCache();
+          await syncSummaryCache();
           return deletedResult;
         },
         payloadSummary: `id=${id}`,
@@ -288,17 +251,14 @@ export function TodoSection({
         setLastAction(`Deleted item #${id}.`);
       }
     } finally {
-      setActiveDeleteTodoId(null);
+      setActiveDeleteTodoId((current) => (current === id ? null : current));
     }
   }
 
   async function handleCreate(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
-    await createTodoFromTitle(newTitle);
+    await createTodoFromTitle(newTitle, true);
   }
-
-  const latestMutationError =
-    createMutation.error ?? updateMutation.error ?? deleteMutation.error;
 
   return (
     <section className="panel">
@@ -346,11 +306,11 @@ export function TodoSection({
 
       {isLoading ? <p className="muted">Loading todos...</p> : null}
       {fetchError ? (
-        <p className="error">Fetch error: {getErrorMessage(fetchError)}</p>
+        <p className="error">Fetch error: {getDemoErrorMessage(fetchError)}</p>
       ) : null}
       {latestMutationError ? (
         <p className="error">
-          Mutation error: {getErrorMessage(latestMutationError)}
+          Mutation error: {getDemoErrorMessage(latestMutationError)}
         </p>
       ) : null}
 
@@ -370,7 +330,7 @@ export function TodoSection({
                     updateMutation.isMutating || deleteMutation.isMutating
                   }
                   onChange={async () => {
-                    await toggleTodo(todo);
+                    await toggleTodoById(todo.id);
                   }}
                   type="checkbox"
                 />
@@ -391,6 +351,7 @@ export function TodoSection({
                 {editingTodoId === todo.id ? (
                   <>
                     <input
+                      aria-label="Rename todo title"
                       disabled={updateMutation.isMutating}
                       onChange={(event) => setEditingTitle(event.target.value)}
                       value={editingTitle}

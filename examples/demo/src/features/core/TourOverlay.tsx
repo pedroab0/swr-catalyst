@@ -19,11 +19,24 @@ function persistDismissedState() {
 }
 
 export function TourOverlay() {
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(() => !readDismissedState());
 
   useEffect(() => {
-    setVisible(!readDismissedState());
-  }, []);
+    if (!visible) {
+      return;
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setVisible(false);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [visible]);
 
   if (!visible) {
     return null;

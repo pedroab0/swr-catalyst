@@ -1,38 +1,13 @@
+import { useCacheSnapshots } from "@demo/features/cache/useCacheSnapshots";
+import type { CacheSnapshotRow } from "@demo/types";
 import { useState } from "react";
-import { useSWRConfig } from "swr";
-import { extractSWRKey } from "swr-catalyst";
-
-type CacheRow = {
-  rawKey: string;
-  extractedKey: string;
-  value: string;
-};
-
-function stringifySafe(value: unknown): string {
-  try {
-    return JSON.stringify(value, null, 2);
-  } catch {
-    return String(value);
-  }
-}
 
 export function CacheViewer() {
-  const { cache } = useSWRConfig();
-  const [rows, setRows] = useState<CacheRow[]>([]);
+  const { takeSnapshot } = useCacheSnapshots();
+  const [rows, setRows] = useState<CacheSnapshotRow[]>([]);
 
   function refreshRows() {
-    const currentRows = Array.from(cache.keys()).map((key) => {
-      const rawKey = stringifySafe(key);
-      const parsed = extractSWRKey(key);
-
-      return {
-        extractedKey: stringifySafe(parsed),
-        rawKey,
-        value: stringifySafe(cache.get(key)),
-      };
-    });
-
-    setRows(currentRows);
+    setRows(takeSnapshot().rows);
   }
 
   return (
@@ -55,10 +30,10 @@ export function CacheViewer() {
       ) : null}
 
       {rows.map((row, index) => (
-        <article className="cacheRow" key={row.rawKey}>
+        <article className="cacheRow" key={row.cacheKey}>
           <h3>Entry {index + 1}</h3>
           <p className="muted">Raw key</p>
-          <pre>{row.rawKey}</pre>
+          <pre>{row.cacheKey}</pre>
           <p className="muted">extractSWRKey</p>
           <pre>{row.extractedKey}</pre>
           <p className="muted">Cache value</p>

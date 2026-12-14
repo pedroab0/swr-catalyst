@@ -49,7 +49,6 @@ export type CacheSnapshotRow = {
 };
 
 export type CacheSnapshot = {
-  capturedAt: number;
   rows: CacheSnapshotRow[];
 };
 
@@ -74,7 +73,6 @@ export type DemoEvent = {
   status: DemoEventStatus;
   dataMode: DemoDataMode;
   scenario: DemoScenario;
-  keyRefs?: string[];
   payloadSummary?: string;
   resultSummary?: string;
   errorSummary?: string;
@@ -84,6 +82,7 @@ export type DemoEvent = {
 };
 
 export type DemoEventInput = Omit<DemoEvent, "id" | "timestamp">;
+export type AppEventInput = Omit<DemoEventInput, "dataMode" | "scenario">;
 
 export type DemoToastVariant = "success" | "error" | "warning" | "info";
 

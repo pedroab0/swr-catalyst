@@ -24,7 +24,6 @@ export function captureCacheSnapshot(cache: Cache): CacheSnapshot {
     .sort((a, b) => a.cacheKey.localeCompare(b.cacheKey));
 
   return {
-    capturedAt: Date.now(),
     rows,
   };
 }

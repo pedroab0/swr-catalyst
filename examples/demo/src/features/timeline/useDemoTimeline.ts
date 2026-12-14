@@ -1,9 +1,14 @@
 import type { DemoEvent, DemoEventInput } from "@demo/types";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export function useDemoTimeline() {
   const [events, setEvents] = useState<DemoEvent[]>([]);
   const nextIdRef = useRef(1);
+  const eventsRef = useRef(events);
+
+  useEffect(() => {
+    eventsRef.current = events;
+  });
 
   const addEvent = useCallback((eventInput: DemoEventInput) => {
     const nextEvent: DemoEvent = {
@@ -20,17 +25,15 @@ export function useDemoTimeline() {
     setEvents([]);
   }, []);
 
-  const replayEvent = useCallback(
-    async (eventId: number) => {
-      const targetEvent = events.find((event) => event.id === eventId);
-      if (!(targetEvent?.replayAction && targetEvent.replayable)) {
-        return;
-      }
+  const replayEvent = useCallback(async (eventId: number): Promise<boolean> => {
+    const targetEvent = eventsRef.current.find((event) => event.id === eventId);
+    if (!(targetEvent?.replayAction && targetEvent.replayable)) {
+      return false;
+    }
 
-      await targetEvent.replayAction();
-    },
-    [events]
-  );
+    await targetEvent.replayAction();
+    return true;
+  }, []);
 
   return {
     addEvent,

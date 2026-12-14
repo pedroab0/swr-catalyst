@@ -8,18 +8,17 @@ import { appConfigKey, todosKey, todosSummaryKey } from "@demo/keys";
 import { resetDemoData } from "@demo/mocks/dataStore";
 import type {
   AppConfig,
+  AppEventInput,
   DemoDataMode,
-  DemoEventInput,
   DemoScenario,
   FailureMode,
   ScenarioPresetId,
   TodosSummary,
 } from "@demo/types";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { resetCache } from "swr-catalyst";
 
-type AppEventInput = Omit<DemoEventInput, "dataMode" | "scenario">;
 type AppEventContext = {
   dataMode?: DemoDataMode;
   scenario?: DemoScenario;
@@ -54,6 +53,8 @@ export function useAppController() {
   const [selectedDiffEventId, setSelectedDiffEventId] = useState<number | null>(
     null
   );
+
+  const modeSwitchSeqRef = useRef(0);
 
   const { mutate } = useSWRConfig();
   const { toasts, pushToast, dismissToast } = useStatusToasts();
@@ -136,7 +137,6 @@ export function useAppController() {
       {
         action: "Set failure mode",
         category: "system",
-        keyRefs: ["scenario"],
         payloadSummary: nextFailureMode,
         resultSummary: `Failure mode set to ${nextFailureMode}`,
         status: "info",
@@ -158,7 +158,6 @@ export function useAppController() {
       {
         action: "Set delay",
         category: "system",
-        keyRefs: ["scenario"],
         payloadSummary: `${nextDelayMs}ms`,
         resultSummary: `Delay set to ${nextDelayMs}ms`,
         status: "info",
@@ -181,7 +180,6 @@ export function useAppController() {
       {
         action: "Apply scenario preset",
         category: "system",
-        keyRefs: ["scenario"],
         payloadSummary: preset.label,
         resultSummary: `${preset.scenario.failureMode} with ${preset.scenario.delayMs}ms delay`,
         status: "info",
@@ -192,11 +190,26 @@ export function useAppController() {
     );
   }
 
+  const handleSwitchDataModeRef = useRef<
+    (nextMode: DemoDataMode) => Promise<void>
+  >(async () => {});
+
   const handleSwitchDataMode = useCallback(
     async (nextMode: DemoDataMode) => {
+      modeSwitchSeqRef.current += 1;
+      const switchSeq = modeSwitchSeqRef.current;
+
       const before = takeSnapshot();
       const resolvedMode = await switchMode(nextMode);
+      if (switchSeq !== modeSwitchSeqRef.current) {
+        return;
+      }
+
       await syncCoreCaches();
+      if (switchSeq !== modeSwitchSeqRef.current) {
+        return;
+      }
+
       const after = takeSnapshot();
       const failedToSwitch = resolvedMode !== nextMode;
 
@@ -205,10 +218,9 @@ export function useAppController() {
           action: "Switch data mode",
           cacheDiff: createDiff(before, after),
           category: "system",
-          keyRefs: ["mode", "todos", "todos-summary", "app-config"],
           payloadSummary: nextMode,
           replayAction: async () => {
-            await handleSwitchDataMode(nextMode);
+            await handleSwitchDataModeRef.current(nextMode);
           },
           replayable: true,
           resultSummary: failedToSwitch
@@ -224,6 +236,10 @@ export function useAppController() {
     [createDiff, reportEvent, switchMode, syncCoreCaches, takeSnapshot]
   );
 
+  useEffect(() => {
+    handleSwitchDataModeRef.current = handleSwitchDataMode;
+  });
+
   const handleResetDemo = useCallback(async () => {
     const before = takeSnapshot();
 
@@ -234,23 +250,17 @@ export function useAppController() {
     clearEvents();
     setSelectedDiffEventId(null);
 
-    await resetCache();
+    await resetCache(undefined, mutate);
     await syncCoreCaches();
 
     const after = takeSnapshot();
-    const resetScenario = scenarioPresets.find(
-      (preset) => preset.id === "happyPath"
-    )?.scenario ?? {
-      delayMs: 0,
-      failureMode: "none",
-    };
+    const resetScenario = scenarioPresets[0].scenario;
 
     const resetEvent = addEvent({
       action: "Reset demo state",
       cacheDiff: createDiff(before, after),
       category: "system",
       dataMode,
-      keyRefs: ["todos", "todos-summary", "app-config"],
       payloadSummary: "happyPath + clear cache",
       resultSummary: "Todos, scenario, and cache returned to baseline",
       scenario: resetScenario,
@@ -268,6 +278,7 @@ export function useAppController() {
     clearEvents,
     createDiff,
     dataMode,
+    mutate,
     pushToast,
     syncCoreCaches,
     takeSnapshot,
@@ -277,14 +288,17 @@ export function useAppController() {
     const before = takeSnapshot();
 
     try {
-      await replayEvent(eventId);
+      const didReplay = await replayEvent(eventId);
+      if (!didReplay) {
+        return;
+      }
+
       const after = takeSnapshot();
 
       reportEvent({
         action: "Replay timeline event",
         cacheDiff: createDiff(before, after),
         category: "system",
-        keyRefs: ["timeline"],
         payloadSummary: `eventId=${eventId}`,
         resultSummary: `Replayed event ${eventId}`,
         status: "success",
@@ -300,7 +314,6 @@ export function useAppController() {
         cacheDiff: createDiff(before, after),
         category: "system",
         errorSummary: errorMessage,
-        keyRefs: ["timeline"],
         payloadSummary: `eventId=${eventId}`,
         status: "error",
       });
@@ -365,7 +378,6 @@ export function useAppController() {
     keyPreview,
     lastError,
     presetList,
-    pushToast,
     reportEvent,
     scenario,
     selectedDiffEvent,

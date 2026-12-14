@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { SWRKey } from "swr-catalyst";
 import { useStableKey } from "swr-catalyst";
 
@@ -7,9 +7,7 @@ type FilterValue = "all" | "completed";
 export function StableKeySection() {
   const [filter, setFilter] = useState<FilterValue>("all");
   const [rerenderTick, setRerenderTick] = useState(0);
-
-  const renderCountRef = useRef(0);
-  renderCountRef.current += 1;
+  const [renderCount, setRenderCount] = useState(1);
 
   const dynamicKey: SWRKey<{ url: string; params: { filter: FilterValue } }> = {
     data: {
@@ -21,18 +19,19 @@ export function StableKeySection() {
   };
 
   const stableKey = useStableKey(dynamicKey);
-  const previousStableRef = useRef(stableKey);
-  const isSameReference = previousStableRef.current === stableKey;
+  const [lastTrackedKey, setLastTrackedKey] = useState(stableKey);
+  const [isSameReference, setIsSameReference] = useState(true);
 
-  useEffect(() => {
-    previousStableRef.current = stableKey;
-  }, [stableKey]);
+  if (lastTrackedKey !== stableKey) {
+    setLastTrackedKey(stableKey);
+    setIsSameReference(false);
+  }
 
   return (
     <section className="panel">
       <div className="panelHeader">
         <h2>useStableKey Demo</h2>
-        <span className="badge">render #{renderCountRef.current}</span>
+        <span className="badge">render #{renderCount}</span>
       </div>
 
       <p className="muted">
@@ -42,7 +41,11 @@ export function StableKeySection() {
 
       <div className="controls">
         <button
-          onClick={() => setRerenderTick((value) => value + 1)}
+          onClick={() => {
+            setIsSameReference(true);
+            setRerenderTick((value) => value + 1);
+            setRenderCount((value) => value + 1);
+          }}
           type="button"
         >
           Re-render only ({rerenderTick})
@@ -50,6 +53,7 @@ export function StableKeySection() {
         <button
           onClick={() => {
             setFilter((value) => (value === "all" ? "completed" : "all"));
+            setRenderCount((value) => value + 1);
           }}
           type="button"
         >

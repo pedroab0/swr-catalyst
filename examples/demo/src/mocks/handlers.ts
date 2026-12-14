@@ -1,4 +1,9 @@
-import { getScenario } from "@demo/features/scenario/scenario";
+import {
+  getValidationErrorMessage,
+  isNetworkFailureMode,
+  isValidationFailureMode,
+  maybeDelay,
+} from "@demo/features/scenario/scenarioRules";
 import type { TodoInput, TodoUpdate } from "@demo/types";
 import { HttpResponse, http } from "msw";
 
@@ -15,34 +20,11 @@ const DEFAULT_HEADERS = {
   "Content-Type": "application/json",
 };
 
-async function maybeDelay() {
-  const { delayMs } = getScenario();
-  if (delayMs > 0) {
-    await new Promise((resolve) => setTimeout(resolve, delayMs));
-  }
-}
-
-function shouldFailNetwork() {
-  return getScenario().failureMode === "network";
-}
-
-function shouldFailValidation() {
-  return getScenario().failureMode === "validation";
-}
-
-function getValidationMessage(title?: string) {
-  if (!title || title.trim().length < 3) {
-    return "Title must have at least 3 characters.";
-  }
-
-  return "Validation mode enabled. Use normal mode to continue.";
-}
-
 export const handlers = [
   http.get("/api/config", async () => {
     await maybeDelay();
 
-    if (shouldFailNetwork()) {
+    if (isNetworkFailureMode()) {
       return HttpResponse.error();
     }
 
@@ -51,7 +33,7 @@ export const handlers = [
   http.get("/api/todos", async ({ request }) => {
     await maybeDelay();
 
-    if (shouldFailNetwork()) {
+    if (isNetworkFailureMode()) {
       return HttpResponse.error();
     }
 
@@ -69,16 +51,16 @@ export const handlers = [
   http.post("/api/todos", async ({ request }) => {
     await maybeDelay();
 
-    if (shouldFailNetwork()) {
+    if (isNetworkFailureMode()) {
       return HttpResponse.error();
     }
 
     const payload = (await request.json()) as TodoInput;
-    if (shouldFailValidation()) {
+    if (isValidationFailureMode()) {
       return HttpResponse.json(
         {
           code: "VALIDATION_ERROR",
-          message: getValidationMessage(payload.title),
+          message: getValidationErrorMessage(payload.title, true),
         },
         {
           headers: DEFAULT_HEADERS,
@@ -96,16 +78,16 @@ export const handlers = [
   http.patch("/api/todos/:id", async ({ params, request }) => {
     await maybeDelay();
 
-    if (shouldFailNetwork()) {
+    if (isNetworkFailureMode()) {
       return HttpResponse.error();
     }
 
     const payload = (await request.json()) as TodoUpdate;
-    if (shouldFailValidation()) {
+    if (isValidationFailureMode()) {
       return HttpResponse.json(
         {
           code: "VALIDATION_ERROR",
-          message: getValidationMessage(payload.title),
+          message: getValidationErrorMessage(payload.title, false),
         },
         {
           headers: DEFAULT_HEADERS,
@@ -129,7 +111,7 @@ export const handlers = [
   http.delete("/api/todos/:id", async ({ params }) => {
     await maybeDelay();
 
-    if (shouldFailNetwork()) {
+    if (isNetworkFailureMode()) {
       return HttpResponse.error();
     }
 
