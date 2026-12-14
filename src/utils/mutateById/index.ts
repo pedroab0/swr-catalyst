@@ -67,7 +67,6 @@ export async function mutateById<T = unknown>(
   scopedMutate: ScopedMutator = mutate
 ): Promise<void> {
   const idList = typeof ids === "string" ? [ids] : ids;
-  const hasNewData = newData !== undefined;
 
   try {
     const matches = (cacheKey: Arguments) => {
@@ -80,7 +79,7 @@ export async function mutateById<T = unknown>(
       return;
     }
 
-    await scopedMutate(matches, hasNewData ? () => newData : undefined, {
+    await scopedMutate(matches, () => newData, {
       ...options,
       revalidate: options?.revalidate ?? false,
     });
