@@ -166,14 +166,15 @@ describe("stale-while-revalidate", () => {
   });
 
   it("should clear and refetch when resetCache gets revalidate: true", async () => {
-    const { frames, getFetchCount, result } = await setup(slowRefetch);
+    const { getFetchCount, result } = await setup(slowRefetch);
 
-    await act(async () => {
-      await resetCache(null, result.current.mutate, { revalidate: true });
+    // Not awaited: on SWR 2.0.0 the promise also covers the refetch.
+    act(() => {
+      resetCache(null, result.current.mutate, { revalidate: true });
     });
-    await waitFor(() => expect(result.current.data).toEqual(["a", "b"]));
+    expect(result.current.data).toBeUndefined();
 
-    expect(frames).toContain(undefined);
+    await waitFor(() => expect(result.current.data).toEqual(["a", "b"]));
     expect(getFetchCount()).toBe(2);
   });
 });
