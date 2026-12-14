@@ -303,4 +303,32 @@ describe("useSWRDelete", () => {
     expect(mutate).toHaveBeenCalledTimes(1);
     expect(result.current.error).toBeNull();
   });
+
+  it("should reset isMutating and set error when optimisticUpdate throws", async () => {
+    const deleteFn = vi.fn().mockResolvedValue({ success: true });
+
+    const { result } = renderHook(() =>
+      useSWRDelete(testKey, deleteFn, {
+        optimisticUpdate: () => {
+          throw new Error("Optimistic delete failed");
+        },
+      })
+    );
+
+    let thrownError: unknown;
+    await act(async () => {
+      try {
+        await result.current.trigger(1);
+      } catch (err) {
+        thrownError = err;
+      }
+    });
+
+    expect(thrownError).toBeInstanceOf(Error);
+    expect(result.current.isMutating).toBe(false);
+    expect(result.current.error?.name).toBe("MutationError");
+    expect(result.current.error?.message).toContain("Optimistic delete failed");
+    expect(deleteFn).not.toHaveBeenCalled();
+    expect(mutate).not.toHaveBeenCalled();
+  });
 });

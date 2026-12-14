@@ -58,18 +58,29 @@ describe("useSWRCreate - Integration Tests", () => {
   });
 
   it("should handle optimistic updates with real SWR", async () => {
+    let resolveCreate!: (value: Todo) => void;
+    const deferredCreate = (data: Todo) =>
+      new Promise<Todo>((resolve) => {
+        resolveCreate = resolve;
+      }).then(() => createTodo(data));
+
+    let receivedCurrentData: Todo[] | undefined;
+
     const { result } = renderHookWithSWR(() => {
       const swr = useSWR(todosKey, fetchTodos);
 
-      const create = useSWRCreate(todosKey, createTodo, {
-        optimisticUpdate: (current: Todo[] | undefined, newTodo: Todo) => [
-          ...(current || []),
-          {
-            completed: newTodo.completed,
-            id: Date.now(),
-            title: newTodo.title,
-          },
-        ],
+      const create = useSWRCreate<Todo, Todo[]>(todosKey, deferredCreate, {
+        optimisticUpdate: (current, newTodo) => {
+          receivedCurrentData = current;
+          return [
+            ...(current || []),
+            {
+              completed: newTodo.completed,
+              id: -1,
+              title: newTodo.title,
+            },
+          ];
+        },
       });
 
       return { create, swr };
@@ -78,24 +89,45 @@ describe("useSWRCreate - Integration Tests", () => {
     await waitFor(() => expect(result.current.swr.data).toBeDefined());
 
     const initialData = result.current.swr.data ?? [];
+    expect(initialData.length).toBeGreaterThan(0);
 
-    await act(async () => {
-      await result.current.create.trigger({
+    let triggerPromise!: Promise<unknown>;
+    act(() => {
+      triggerPromise = result.current.create.trigger({
         completed: false,
         id: 1,
         title: "Optimistic Todo",
       });
     });
 
+    // Verify optimistic state BEFORE the server responds, preserving existing cache items
     await waitFor(() => {
-      const optimisticTodo = result.current.swr.data?.find(
+      expect(result.current.swr.data?.length).toBe(initialData.length + 1);
+      expect(
+        result.current.swr.data?.some(
+          (t: Todo) => t.id === -1 && t.title === "Optimistic Todo"
+        )
+      ).toBe(true);
+    });
+
+    expect(receivedCurrentData).toEqual(initialData);
+
+    await act(async () => {
+      resolveCreate({
+        completed: false,
+        id: 1,
+        title: "Optimistic Todo",
+      });
+      await triggerPromise;
+    });
+
+    await waitFor(() => {
+      const syncedTodo = result.current.swr.data?.find(
         (t: Todo) => t.title === "Optimistic Todo"
       );
 
-      expect(optimisticTodo).toBeDefined();
-
-      expect(optimisticTodo?.id).not.toBe(1);
-
+      expect(syncedTodo).toBeDefined();
+      expect(syncedTodo?.id).toBeGreaterThan(0);
       expect(result.current.swr.data?.length).toBe(initialData.length + 1);
     });
   });
@@ -144,7 +176,6 @@ describe("useSWRCreate - Integration Tests", () => {
       try {
         await result.current.trigger({
           completed: false,
-          id: 1,
           title: "Will Fail",
         });
       } catch {

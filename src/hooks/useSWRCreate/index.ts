@@ -96,7 +96,7 @@ import { useStableKey } from "../useStableKey";
  * // Later, you can use mutateByGroup('user-data') to revalidate all related caches
  */
 export function useSWRCreate<TData = unknown, TCache = unknown, TError = Error>(
-  key: SWRKey<TData>,
+  key: SWRKey,
   createFunction: CreateFunction<TData>,
   options: MutateOptions<TCache, TData> = {}
 ) {
@@ -129,15 +129,17 @@ export function useSWRCreate<TData = unknown, TCache = unknown, TError = Error>(
       setError(null);
 
       let originalData: TCache | undefined;
-
-      if (optimisticUpdate) {
-        originalData = await applyOptimisticUpdate(cache, mutate, stableKey, {
-          data,
-          optimisticUpdateFn: optimisticUpdate,
-        });
-      }
+      let didApplyOptimisticUpdate = false;
 
       try {
+        if (optimisticUpdate) {
+          originalData = await applyOptimisticUpdate(cache, mutate, stableKey, {
+            data,
+            optimisticUpdateFn: optimisticUpdate,
+          });
+          didApplyOptimisticUpdate = true;
+        }
+
         const newData = await createFunction(data);
 
         if (!isMountedRef.current) {
@@ -148,7 +150,7 @@ export function useSWRCreate<TData = unknown, TCache = unknown, TError = Error>(
 
         return newData;
       } catch (err) {
-        if (rollbackOnError && optimisticUpdate) {
+        if (rollbackOnError && didApplyOptimisticUpdate) {
           await rollbackOptimisticUpdate(mutate, stableKey, originalData);
         }
 

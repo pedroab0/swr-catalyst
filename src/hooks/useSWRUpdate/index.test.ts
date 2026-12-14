@@ -291,4 +291,32 @@ describe("useSWRUpdate", () => {
     expect(mutate).toHaveBeenCalledTimes(1);
     expect(result.current.error).toBeNull();
   });
+
+  it("should reset isMutating and set error when optimisticUpdate throws", async () => {
+    const updateFn = vi.fn().mockResolvedValue({ id: 1 });
+
+    const { result } = renderHook(() =>
+      useSWRUpdate(testKey, updateFn, {
+        optimisticUpdate: () => {
+          throw new Error("Optimistic update failed");
+        },
+      })
+    );
+
+    let thrownError: unknown;
+    await act(async () => {
+      try {
+        await result.current.trigger(1, { title: "Updated" });
+      } catch (err) {
+        thrownError = err;
+      }
+    });
+
+    expect(thrownError).toBeInstanceOf(Error);
+    expect(result.current.isMutating).toBe(false);
+    expect(result.current.error?.name).toBe("MutationError");
+    expect(result.current.error?.message).toContain("Optimistic update failed");
+    expect(updateFn).not.toHaveBeenCalled();
+    expect(mutate).not.toHaveBeenCalled();
+  });
 });

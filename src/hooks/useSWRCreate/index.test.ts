@@ -306,4 +306,59 @@ describe("useSWRCreate", () => {
     expect(mutate).toHaveBeenCalledTimes(1);
     expect(result.current.error).toBeNull();
   });
+
+  it("should reset isMutating and set error when optimisticUpdate throws", async () => {
+    const createFn = vi.fn().mockResolvedValue({ id: 1 });
+    const testKey: SWRKey = { data: "/api/test", id: "test-key" };
+
+    const { result } = renderHook(() =>
+      useSWRCreate(testKey, createFn, {
+        optimisticUpdate: () => {
+          throw new Error("Optimistic computation failed");
+        },
+      })
+    );
+
+    let thrownError: unknown;
+    await act(async () => {
+      try {
+        await result.current.trigger({ title: "New" });
+      } catch (err) {
+        thrownError = err;
+      }
+    });
+
+    expect(thrownError).toBeInstanceOf(Error);
+    expect(result.current.isMutating).toBe(false);
+    expect(result.current.error?.name).toBe("MutationError");
+    expect(result.current.error?.message).toContain(
+      "Optimistic computation failed"
+    );
+    expect(createFn).not.toHaveBeenCalled();
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("should accept a string-data SWRKey with a differently typed payload", async () => {
+    type TodoInput = { title: string; completed: boolean };
+    type Todo = TodoInput & { id: number };
+
+    const stringKey: SWRKey<string> = { data: "/api/todos", id: "todos" };
+    const createFn = vi
+      .fn<(input: TodoInput) => Promise<Todo>>()
+      .mockResolvedValue({ completed: false, id: 1, title: "Typed" });
+
+    const { result } = renderHook(() =>
+      useSWRCreate<TodoInput, Todo[]>(stringKey, createFn)
+    );
+
+    await act(async () => {
+      await result.current.trigger({ completed: false, title: "Typed" });
+    });
+
+    expect(createFn).toHaveBeenCalledWith({
+      completed: false,
+      title: "Typed",
+    });
+    expect(mutate).toHaveBeenCalledWith(stringKey, undefined, undefined);
+  });
 });

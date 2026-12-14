@@ -157,15 +157,17 @@ export function useSWRUpdate<TData = unknown, TCache = unknown, TError = Error>(
       setError(null);
 
       let originalData: TCache | undefined;
-
-      if (optimisticUpdate) {
-        originalData = await applyOptimisticUpdate(cache, mutate, stableKey, {
-          data: { data, id },
-          optimisticUpdateFn: optimisticUpdate,
-        });
-      }
+      let didApplyOptimisticUpdate = false;
 
       try {
+        if (optimisticUpdate) {
+          originalData = await applyOptimisticUpdate(cache, mutate, stableKey, {
+            data: { data, id },
+            optimisticUpdateFn: optimisticUpdate,
+          });
+          didApplyOptimisticUpdate = true;
+        }
+
         const newData = await updateFunction(id, data);
 
         if (!isMountedRef.current) {
@@ -176,7 +178,7 @@ export function useSWRUpdate<TData = unknown, TCache = unknown, TError = Error>(
 
         return newData;
       } catch (err) {
-        if (rollbackOnError && optimisticUpdate) {
+        if (rollbackOnError && didApplyOptimisticUpdate) {
           await rollbackOptimisticUpdate(mutate, stableKey, originalData);
         }
 

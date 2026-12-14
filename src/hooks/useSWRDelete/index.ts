@@ -142,15 +142,17 @@ export function useSWRDelete<TCache = unknown, TError = Error>(
       setError(null);
 
       let originalData: TCache | undefined;
-
-      if (optimisticUpdate) {
-        originalData = await applyOptimisticUpdate(cache, mutate, stableKey, {
-          data: id,
-          optimisticUpdateFn: optimisticUpdate,
-        });
-      }
+      let didApplyOptimisticUpdate = false;
 
       try {
+        if (optimisticUpdate) {
+          originalData = await applyOptimisticUpdate(cache, mutate, stableKey, {
+            data: id,
+            optimisticUpdateFn: optimisticUpdate,
+          });
+          didApplyOptimisticUpdate = true;
+        }
+
         const result = await deleteFunction(id);
 
         if (!isMountedRef.current) {
@@ -161,7 +163,7 @@ export function useSWRDelete<TCache = unknown, TError = Error>(
 
         return result;
       } catch (err) {
-        if (rollbackOnError && optimisticUpdate) {
+        if (rollbackOnError && didApplyOptimisticUpdate) {
           await rollbackOptimisticUpdate(mutate, stableKey, originalData);
         }
 
