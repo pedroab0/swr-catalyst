@@ -6,7 +6,8 @@
     "useIgnoreFile": true
   },
   "files": {
-    "ignoreUnknown": true
+    "ignoreUnknown": true,
+    "includes": ["**", "!examples/demo/public/mockServiceWorker.js"]
   },
   "formatter": {
     "enabled": true,
