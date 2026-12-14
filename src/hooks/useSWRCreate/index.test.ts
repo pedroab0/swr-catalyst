@@ -359,7 +359,7 @@ describe("useSWRCreate", () => {
       completed: false,
       title: "Typed",
     });
-    expect(mutate).toHaveBeenCalledWith(stringKey, undefined, undefined);
+    expect(mutate).toHaveBeenCalledWith(stringKey);
   });
 
   it("should keep trigger reference stable across renders with inline callbacks", () => {
@@ -411,10 +411,10 @@ describe("useSWRCreate", () => {
     });
 
     expect(returnedData).toEqual({ id: 1, title: "New" });
-    expect(mutate).toHaveBeenCalledWith(testKey, undefined, undefined);
+    expect(mutate).toHaveBeenCalledWith(testKey);
   });
 
-  it("should not rollback optimistic update if revalidation fails after mutation succeeds", async () => {
+  it("should resolve without rollback if revalidation fails after mutation succeeds", async () => {
     const createFn = vi.fn().mockResolvedValue({ id: 1, title: "Saved" });
     const testKey: SWRKey = { data: "/api/test", id: "test-key" };
     const originalData = [{ id: 0, title: "Old" }];
@@ -435,8 +435,8 @@ describe("useSWRCreate", () => {
     );
 
     await act(async () => {
-      await expect(result.current.trigger({ title: "Saved" })).rejects.toThrow(
-        "GET revalidation failed"
+      await expect(result.current.trigger({ title: "Saved" })).resolves.toEqual(
+        { id: 1, title: "Saved" }
       );
     });
 

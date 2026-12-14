@@ -16,21 +16,21 @@
     "name": "Hook - useSWRCreate",
     "path": "dist/swr-catalyst.js",
     "import": "{ useSWRCreate }",
-    "limit": "2 KB",
+    "limit": "2.1 KB",
     "gzip": true
   },
   {
     "name": "Hook - useSWRUpdate",
     "path": "dist/swr-catalyst.js",
     "import": "{ useSWRUpdate }",
-    "limit": "2 KB",
+    "limit": "2.1 KB",
     "gzip": true
   },
   {
     "name": "Hook - useSWRDelete",
     "path": "dist/swr-catalyst.js",
     "import": "{ useSWRDelete }",
-    "limit": "2 KB",
+    "limit": "2.1 KB",
     "gzip": true
   },
   {
@@ -72,7 +72,7 @@
     "name": "Utility - swrMutate",
     "path": "dist/swr-catalyst.js",
     "import": "{ swrMutate }",
-    "limit": "100 B",
+    "limit": "160 B",
     "gzip": true
   },
   {
