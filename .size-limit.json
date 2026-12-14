@@ -37,28 +37,28 @@
     "name": "Utility - extractSWRKey",
     "path": "dist/swr-catalyst.js",
     "import": "{ extractSWRKey }",
-    "limit": "300 B",
+    "limit": "600 B",
     "gzip": true
   },
   {
     "name": "Utility - mutateByGroup",
     "path": "dist/swr-catalyst.js",
     "import": "{ mutateByGroup }",
-    "limit": "1 KB",
+    "limit": "1.2 KB",
     "gzip": true
   },
   {
     "name": "Utility - mutateById",
     "path": "dist/swr-catalyst.js",
     "import": "{ mutateById }",
-    "limit": "1 KB",
+    "limit": "1.2 KB",
     "gzip": true
   },
   {
     "name": "Utility - resetCache",
     "path": "dist/swr-catalyst.js",
     "import": "{ resetCache }",
-    "limit": "1 KB",
+    "limit": "1.2 KB",
     "gzip": true
   },
   {

@@ -2,95 +2,183 @@ import type { Arguments } from "swr";
 
 import type { SWRKey } from "@/types";
 
-const ID_PATTERN = /#id:"((?:[^"\\]|\\.)*)"/u;
-const GROUP_PATTERN = /group:"((?:[^"\\]|\\.)*)"/u;
-const DATA_PATTERN = /data:"((?:[^"\\]|\\.)*)"/u;
+type ParseResult = [value: unknown, nextIndex: number];
 
 /**
- * Unescapes a string by removing backslash escape sequences.
- * Converts \", \n, \t, etc. back to their original characters.
+ * Checks whether an unknown value is a structured `SWRKey` object with a string `id`.
  *
- * @param str - The escaped string
- * @returns The unescaped string
- *
- * @example
- * unescapeString('user\\"admin') // Returns: user"admin
- * unescapeString('multi\\nline') // Returns: multi\nline
+ * @param value - Candidate value to validate
+ * @returns `true` if `value` is a non-null object containing a string `id` property
  */
-function unescapeString(str: string): string {
-  return str.replace(/\\(.)/gu, "$1");
+function isValidKeyObject(value: unknown): value is NonNullable<SWRKey> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "string"
+  );
 }
 
 /**
- * Attempts to parse a cache key using the current SWR serialization format.
- * Uses improved regex patterns that handle escaped quotes and special characters.
+ * Parses a JSON-escaped quoted string starting at `start` (must point to `"`).
  *
- * @param key - The serialized cache key string
- * @returns Parsed SWRKey object or null if parsing fails
+ * Respects backslash escapes (`\"`, `\\`, `\n`, `\t`, `\uXXXX`) and decodes the
+ * literal using `JSON.parse`.
  *
- * @example
- * tryCurrentFormat('#id:"todos",data:"/api/todos"')
- * // Returns: { id: 'todos', data: '/api/todos' }
+ * @param input - Full serialized SWR key string
+ * @param start - Index of the opening `"` character
+ * @returns A `[decodedString, nextIndex]` tuple, or `null` if unterminated or invalid
  */
-function tryCurrentFormat(key: string): SWRKey | null {
-  if (!key.startsWith("#id:")) {
-    return null;
-  }
-
-  const idMatch = key.match(ID_PATTERN);
-  if (!idMatch) {
-    return null;
-  }
-
-  const groupMatch = key.match(GROUP_PATTERN);
-  const dataMatch = key.match(DATA_PATTERN);
-
-  return {
-    data: dataMatch ? unescapeString(dataMatch[1]) : undefined,
-    group: groupMatch ? unescapeString(groupMatch[1]) : undefined,
-    id: unescapeString(idMatch[1]),
-  };
-}
-
-/**
- * Attempts to parse a cache key as JSON.
- * This is a fallback strategy for future SWR versions that might use JSON serialization.
- *
- * @param key - The serialized cache key string
- * @returns Parsed SWRKey object or null if not valid JSON or missing required fields
- *
- * @example
- * tryJSONFormat('{"id":"todos","data":"/api/todos"}')
- * // Returns: { id: 'todos', data: '/api/todos' }
- */
-function tryJSONFormat(key: string): SWRKey | null {
-  try {
-    const parsed = JSON.parse(key);
-    if (parsed && typeof parsed === "object" && "id" in parsed) {
-      return parsed as SWRKey;
+function parseQuoted(input: string, start: number): ParseResult | null {
+  for (let i = start + 1; i < input.length; i += 1) {
+    if (input[i] === "\\") {
+      i += 1;
+    } else if (input[i] === '"') {
+      try {
+        return [JSON.parse(input.slice(start, i + 1)), i + 1];
+      } catch {
+        return null;
+      }
     }
-  } catch {
-    // Not valid JSON, return null
   }
   return null;
 }
 
 /**
- * Safely extracts a typed SWRKey object from any SWR cache key.
+ * Parses an unquoted primitive or special token up to the next `,` delimiter.
  *
- * This function uses multiple parsing strategies to handle different serialization formats:
- * 1. **Direct object check**: If the key is already a SWRKey object, return it
- * 2. **Current SWR format**: Parse using improved regex that handles escaped quotes and special characters
- * 3. **JSON parsing**: Fallback for future SWR versions that might use JSON serialization
+ * Converts `"undefined"`, booleans, `null`, and numbers to their native JS values,
+ * while preserving SWR-specific unquoted tokens (e.g. `Date`, `RegExp`, `5~`, `NaN`)
+ * as raw strings instead of failing the whole key parse.
  *
- * The improved regex handles edge cases like:
- * - Quotes in values: `{ id: 'user"admin' }`
- * - Escaped characters: `\n`, `\t`, `\"`
- * - Unicode characters: Chinese, Arabic, emoji, etc.
- * - Complex query strings: `/api/todos?filter="active"`
+ * @param input - Full serialized SWR key string
+ * @param start - Starting index of the token
+ * @returns A `[parsedValue, nextIndex]` tuple pointing at the delimiter or end of input
+ */
+function parseToken(input: string, start: number): ParseResult {
+  const comma = input.indexOf(",", start);
+  const end = comma === -1 ? input.length : comma;
+  const raw = input.slice(start, end);
+
+  if (raw === "undefined") {
+    return [undefined, end];
+  }
+
+  try {
+    return [JSON.parse(raw), end];
+  } catch {
+    return [raw, end];
+  }
+}
+
+/**
+ * Dispatches parsing of a single serialized SWR value based on its leading character:
+ * - `"` → quoted string (`parseQuoted`)
+ * - `#` → object (`parseObject`)
+ * - `@` → array (`parseArray`)
+ * - anything else → primitive/special token (`parseToken`)
  *
- * @param cacheKey - The SWR cache key to extract from (can be object or serialized string)
- * @returns Parsed SWRKey object or null if extraction fails
+ * @param input - Full serialized SWR key string
+ * @param start - Starting index of the value
+ * @returns A `[value, nextIndex]` tuple, or `null` if malformed
+ */
+function parseValue(input: string, start: number): ParseResult | null {
+  const ch = input[start];
+  if (ch === '"') {
+    return parseQuoted(input, start);
+  }
+  if (ch === "#") {
+    return parseObject(input, start);
+  }
+  if (ch === "@") {
+    return parseArray(input, start);
+  }
+  return parseToken(input, start);
+}
+
+/**
+ * Parses an SWR `stableHash` serialized array starting at `start` (must point to `@`).
+ *
+ * SWR serializes arrays as `@item1,item2,` (each element followed by `,`, terminated
+ * when another `,` or end-of-string is reached).
+ *
+ * @param input - Full serialized SWR key string
+ * @param start - Index of the opening `@` character
+ * @returns A `[parsedArray, nextIndex]` tuple, or `null` if any element is malformed
+ */
+function parseArray(input: string, start: number): ParseResult | null {
+  const arr: unknown[] = [];
+  let i = start + 1;
+
+  while (i < input.length && input[i] !== ",") {
+    const parsed = parseValue(input, i);
+    if (!parsed) {
+      return null;
+    }
+    arr.push(parsed[0]);
+    i = parsed[1] + (input[parsed[1]] === "," ? 1 : 0);
+  }
+
+  return [arr, i];
+}
+
+/**
+ * Parses an SWR `stableHash` serialized object starting at `start` (must point to `#`).
+ *
+ * SWR serializes objects as `#key1:val1,key2:val2,`. When `isRoot` is `true`, the
+ * top-level `id` property is required to be a quoted string so malformed keys like
+ * `#id:user-1` are rejected.
+ *
+ * @param input - Full serialized SWR key string
+ * @param start - Index of the opening `#` character
+ * @param isRoot - Whether this object is the root `SWRKey` being extracted
+ * @returns A `[parsedObject, nextIndex]` tuple, or `null` if malformed
+ */
+function parseObject(
+  input: string,
+  start: number,
+  isRoot = false
+): ParseResult | null {
+  const obj: Record<string, unknown> = {};
+  let i = start + 1;
+
+  while (i < input.length && input[i] !== ",") {
+    const colon = input.indexOf(":", i);
+    if (colon === -1) {
+      return null;
+    }
+
+    const prop = input.slice(i, colon);
+    const valStart = colon + 1;
+
+    if (isRoot && prop === "id" && input[valStart] !== '"') {
+      return null;
+    }
+
+    const parsed = parseValue(input, valStart);
+    if (!parsed) {
+      return null;
+    }
+
+    obj[prop] = parsed[0];
+    i = parsed[1] + (input[parsed[1]] === "," ? 1 : 0);
+  }
+
+  return [obj, i];
+}
+
+/**
+ * Safely extracts a typed `SWRKey` object from any SWR cache key.
+ *
+ * Uses three strategies in order:
+ * 1. **Direct object check**: returns the key directly if it already has a string `id`
+ * 2. **SWR `stableHash` parser**: depth-aware top-level parser for `#...` strings that
+ *    preserves nested objects/arrays/primitives in `data`, decodes JSON escapes, and
+ *    prevents nested fields inside `data` from spoofing top-level `id`/`group`
+ * 3. **JSON fallback**: parses JSON-serialized key objects with a string `id`
+ *
+ * @param cacheKey - The SWR cache key to extract from (object or serialized string)
+ * @returns Parsed `SWRKey` object, or `null` if extraction fails
  *
  * @example
  * // Direct object
@@ -98,37 +186,43 @@ function tryJSONFormat(key: string): SWRKey | null {
  * // Returns: { id: 'todos', data: '/api/todos' }
  *
  * @example
- * // Serialized with quotes
- * extractSWRKey('#id:"user\\"admin",data:"/api/users"')
- * // Returns: { id: 'user"admin', data: '/api/users' }
+ * // Serialized SWR key with nested object data
+ * extractSWRKey('#id:"todos",group:"tasks",data:#url:"/api/todos",page:1,,')
+ * // Returns: { id: 'todos', group: 'tasks', data: { url: '/api/todos', page: 1 } }
  *
  * @example
- * // JSON format (future-proofing)
+ * // JSON fallback
  * extractSWRKey('{"id":"todos","data":"/api/todos"}')
  * // Returns: { id: 'todos', data: '/api/todos' }
- *
- * @remarks
- * This function relies on SWR's internal serialization format which may change.
- * Multiple fallback strategies make it resilient to format changes.
- * If all strategies fail, returns null gracefully.
  */
 export function extractSWRKey(cacheKey: Arguments): SWRKey | null {
-  if (typeof cacheKey === "object" && cacheKey !== null && "id" in cacheKey) {
-    return cacheKey as SWRKey;
+  if (isValidKeyObject(cacheKey)) {
+    return cacheKey;
   }
 
   if (typeof cacheKey !== "string") {
     return null;
   }
 
-  const currentFormat = tryCurrentFormat(cacheKey);
-  if (currentFormat) {
-    return currentFormat;
+  if (cacheKey.startsWith("#")) {
+    const parsed = parseObject(cacheKey, 0, true)?.[0];
+    if (isValidKeyObject(parsed)) {
+      return {
+        data: parsed.data,
+        group: typeof parsed.group === "string" ? parsed.group : undefined,
+        id: parsed.id,
+      };
+    }
+    return null;
   }
 
-  const jsonFormat = tryJSONFormat(cacheKey);
-  if (jsonFormat) {
-    return jsonFormat;
+  try {
+    const parsed: unknown = JSON.parse(cacheKey);
+    if (isValidKeyObject(parsed)) {
+      return parsed;
+    }
+  } catch {
+    // Not valid JSON
   }
 
   return null;
