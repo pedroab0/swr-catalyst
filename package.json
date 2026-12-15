@@ -1,6 +1,6 @@
 {
   "name": "swr-catalyst",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "A lightweight, declarative library to simplify data mutations with SWR.",
   "keywords": [
     "swr",

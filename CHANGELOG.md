@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-14
+
 ### Added
 
 - `resetCache` accepts `{ revalidate: true }` as an optional third argument to refetch mounted keys after clearing them
@@ -190,7 +192,8 @@ Initial release.
 - Full TypeScript support with generics
 - Comprehensive JSDoc documentation
 
-[Unreleased]: https://github.com/pedroab0/swr-catalyst/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/pedroab0/swr-catalyst/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/pedroab0/swr-catalyst/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/pedroab0/swr-catalyst/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/pedroab0/swr-catalyst/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/pedroab0/swr-catalyst/compare/v0.3.0...v0.3.1
