@@ -30,6 +30,57 @@ function findEntries(cache: Cache, target: CacheTarget): string[] {
   });
 }
 
+/** The entries to follow: a full key still names its entry before anything is cached. */
+function entriesToWatch(found: string[], target: CacheTarget | null): string[] {
+  if (found.length > 0 || typeof target !== "object" || target === null) {
+    return found;
+  }
+  return [unstable_serialize(target as Key)];
+}
+
+/** The data of the only entry that has any. Emptied entries stay in the cache, so they don't count. */
+function pickOne<TData>(
+  watched: string[],
+  read: (cacheKey: string) => TData | undefined
+): TData | undefined {
+  const withData = watched.map(read).filter((data) => data !== undefined);
+  return withData.length === 1 ? withData[0] : undefined;
+}
+
+/** Warns in development when more than one entry has data. */
+function warnIfAmbiguous(
+  cache: Cache,
+  watched: string[],
+  target: CacheTarget | null
+) {
+  if (process.env.NODE_ENV === "production") {
+    return;
+  }
+  const count = watched.filter(
+    (cacheKey) => cache.get(cacheKey)?.data !== undefined
+  ).length;
+  if (count > 1) {
+    const id = typeof target === "string" ? target : target?.id;
+    console.warn(
+      `swr-catalyst: useCache found ${count} entries with data for "${id}". Add params to pick one.`
+    );
+  }
+}
+
+/** useSWR stores the original key in a layout effect, after this render: look again once committed. */
+function useRescanAfterCommit(
+  cache: Cache,
+  target: CacheTarget | null,
+  foundId: string
+) {
+  const [, rescan] = useReducer((count: number) => count + 1, 0);
+  useEffect(() => {
+    if (target !== null && findEntries(cache, target).join("\n") !== foundId) {
+      rescan();
+    }
+  });
+}
+
 /**
  * Reads cached data by id, without fetching it.
  *
@@ -72,42 +123,13 @@ export function useCache<TData = unknown>(
 ): TData | undefined {
   const { cache } = useSWRConfig();
   const found = target === null ? [] : findEntries(cache, target);
-  const foundId = found.join("\n");
-  const [, rescan] = useReducer((count: number) => count + 1, 0);
+  useRescanAfterCommit(cache, target, found.join("\n"));
 
-  // useSWR stores the original key in a layout effect, after this render: look again once committed.
-  useEffect(() => {
-    if (target !== null && findEntries(cache, target).join("\n") !== foundId) {
-      rescan();
-    }
-  });
-
-  // Nothing cached yet: a full key still names its entry, so the first load is heard.
-  const watched =
-    found.length === 0 && typeof target === "object" && target !== null
-      ? [unstable_serialize(target as Key)]
-      : found;
-
+  const watched = entriesToWatch(found, target);
   const [, , subscribe] = createCacheHelper<TData>(cache, undefined);
   const watchedId = watched.join("\n");
 
-  // Emptied entries (cleared, or left by a previous tenant) stay in the cache, so only entries with data count.
-  const pick = (read: (cacheKey: string) => TData | undefined) => {
-    const found = watched.map(read).filter((data) => data !== undefined);
-    return found.length === 1 ? found[0] : undefined;
-  };
-
-  if (process.env.NODE_ENV !== "production") {
-    const withData = watched.filter(
-      (cacheKey) => cache.get(cacheKey)?.data !== undefined
-    );
-    if (withData.length > 1) {
-      const id = typeof target === "string" ? target : target?.id;
-      console.warn(
-        `swr-catalyst: useCache found ${withData.length} entries with data for "${id}". Add params to pick one.`
-      );
-    }
-  }
+  warnIfAmbiguous(cache, watched, target);
 
   return useSyncExternalStore(
     // biome-ignore lint/correctness/useExhaustiveDependencies: watchedId stands for watched.
@@ -122,8 +144,15 @@ export function useCache<TData = unknown>(
       },
       [watchedId, subscribe]
     ),
-    () => pick((cacheKey) => cache.get(cacheKey)?.data as TData | undefined),
     () =>
-      pick((cacheKey) => createCacheHelper<TData>(cache, cacheKey)[3]()?.data)
+      pickOne(
+        watched,
+        (cacheKey) => cache.get(cacheKey)?.data as TData | undefined
+      ),
+    () =>
+      pickOne(
+        watched,
+        (cacheKey) => createCacheHelper<TData>(cache, cacheKey)[3]()?.data
+      )
   );
 }

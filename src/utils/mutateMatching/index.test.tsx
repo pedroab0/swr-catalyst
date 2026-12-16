@@ -512,4 +512,13 @@ describe("errors", () => {
     watcher.stop();
     expect(watcher.unhandled).not.toHaveBeenCalled();
   });
+
+  it("with no matching key, a function never runs", async () => {
+    const s = await setupErrors();
+    const write = vi.fn();
+    await expect(
+      mutateById("none", write, { mutate: s.mutate })
+    ).resolves.toBeUndefined();
+    expect(write).not.toHaveBeenCalled();
+  });
 });

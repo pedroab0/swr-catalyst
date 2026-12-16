@@ -62,6 +62,7 @@ describe("useCache", () => {
   });
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it("by full key, mounted before the fetcher: follows load, refetch and clear without blocking the refetch", async () => {
@@ -116,7 +117,7 @@ describe("useCache", () => {
   it("same id with different params: undefined and a warning without params, the right entry with them", async () => {
     const byId: unknown[] = [];
     const byParams: unknown[] = [];
-    mount(
+    const view = mount(
       <>
         <Fetcher
           swrKey={{ id: "invoice", params: { invoiceId: 1 } }}
@@ -139,6 +140,16 @@ describe("useCache", () => {
     expect(warn).toHaveBeenCalledWith(
       'swr-catalyst: useCache found 2 entries with data for "invoice". Add params to pick one.'
     );
+
+    warn.mockClear();
+    vi.stubEnv("NODE_ENV", "production");
+    await act(() =>
+      view.mutate()({ id: "invoice", params: { invoiceId: 2 } }, "two again", {
+        revalidate: false,
+      })
+    );
+    expect(byParams.at(-1)).toBe("two again");
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it("by id after a tenant switch: the emptied old entry does not count", async () => {
@@ -249,6 +260,22 @@ describe("useCache", () => {
       expect(onRecoverableError).not.toHaveBeenCalled();
     }
   );
+
+  it("skips useSWRInfinite and subscription entries with the same id", () => {
+    const wrapper = createSWRWrapper();
+    const { cache } = renderHook(() => useSWRConfig(), { wrapper }).result
+      .current;
+    const key = { id: "members" };
+    const hash = unstable_serialize(key);
+    cache.set(hash, { _k: key, data: "list" } as never);
+    cache.set(`$inf$${hash}`, { _k: key, data: ["page"] } as never);
+    cache.set(`$sub$${hash}`, { _k: key, data: "live" } as never);
+
+    const { result } = renderHook(() => useCache("members"), { wrapper });
+
+    expect(result.current).toBe("list");
+    expect(warn).not.toHaveBeenCalled();
+  });
 
   it("renders fast with 1,000 cache entries", () => {
     const wrapper = createSWRWrapper();

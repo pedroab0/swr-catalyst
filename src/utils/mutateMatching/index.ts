@@ -17,6 +17,51 @@ function withKey(value: unknown, key: CacheKey) {
     : value;
 }
 
+/** Lists the structured keys accepted by the predicate. */
+async function listKeys(
+  mutate: NonNullable<MutateCacheOptions["mutate"]>,
+  isMatch: (key: CacheKey) => boolean
+): Promise<CacheKey[]> {
+  const keys: CacheKey[] = [];
+  // SWR's filter is the only way to list keys; returning false leaves them untouched.
+  await mutate((cacheKey: Arguments) => {
+    const key = extractSWRKey(cacheKey);
+    if (key && isMatch(key)) {
+      keys.push(key);
+    }
+    return false;
+  });
+  return keys;
+}
+
+/** Warns in development when one value is written to several entries. */
+function warnIfSameData(
+  keys: CacheKey[],
+  data: unknown,
+  populateCache: unknown
+) {
+  if (process.env.NODE_ENV === "production" || keys.length < 2) {
+    return;
+  }
+  if (typeof data === "function" || populateCache !== true) {
+    return;
+  }
+  console.warn(
+    `swr-catalyst: the same data was written to ${keys.length} entries (${keys
+      .map((key) => key.id)
+      .join(", ")}). Narrow the target or pass a function.`
+  );
+}
+
+/** With no matching key SWR never sees the promise, so its error is handled here. */
+async function settleUnwritten(data: unknown, throwOnError?: boolean) {
+  if (typeof data === "function") {
+    return;
+  }
+  const pending = Promise.resolve(data);
+  await (throwOnError === false ? pending.catch(() => undefined) : pending);
+}
+
 /**
  * Clears, writes or revalidates all SWR cache entries accepted by a predicate.
  *
@@ -44,16 +89,7 @@ export async function mutateMatching<TData, TResult>(
     ...options
   }: MutateCacheOptions<TData, TResult> = {}
 ): Promise<void> {
-  const keys: CacheKey[] = [];
-
-  // SWR's filter is the only way to list keys; returning false leaves them untouched.
-  await mutate((cacheKey: Arguments) => {
-    const key = extractSWRKey(cacheKey);
-    if (key && isMatch(key)) {
-      keys.push(key);
-    }
-    return false;
-  });
+  const keys = await listKeys(mutate, isMatch);
 
   if (clear) {
     await Promise.all(
@@ -62,36 +98,20 @@ export async function mutateMatching<TData, TResult>(
   }
 
   if (data !== undefined) {
-    if (
-      process.env.NODE_ENV !== "production" &&
-      keys.length > 1 &&
-      typeof data !== "function" &&
-      populateCache === true
-    ) {
-      console.warn(
-        `swr-catalyst: the same data was written to ${keys.length} entries (${keys
-          .map((key) => key.id)
-          .join(", ")}). Narrow the target or pass a function.`
-      );
+    warnIfSameData(keys, data, populateCache);
+    if (keys.length === 0) {
+      await settleUnwritten(data, options.throwOnError);
+      return;
     }
-
-    const writes = keys.map((key) =>
-      mutate(key, withKey(data, key), {
-        ...options,
-        optimisticData: withKey(optimisticData, key),
-        populateCache: withKey(populateCache, key),
-      } as MutatorOptions)
+    await Promise.all(
+      keys.map((key) =>
+        mutate(key, withKey(data, key), {
+          ...options,
+          optimisticData: withKey(optimisticData, key),
+          populateCache: withKey(populateCache, key),
+        } as MutatorOptions)
+      )
     );
-
-    // With no matching key SWR never sees the promise, so its error is handled here.
-    if (keys.length === 0 && typeof data !== "function") {
-      const pending = Promise.resolve(data);
-      await (options.throwOnError === false
-        ? pending.catch(() => undefined)
-        : pending);
-    }
-
-    await Promise.all(writes);
   } else if (options.revalidate !== false) {
     // No data argument: SWR keeps the cached data only when it is omitted.
     await Promise.all(keys.map((key) => mutate(key)));
