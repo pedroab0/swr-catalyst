@@ -45,7 +45,7 @@ jobs:
         with:
           name: dist
           path: dist/
-      - run: npm publish --provenance
+      - run: npm publish --provenance --tag ${{ github.event.release.prerelease && 'next' || 'latest' }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
@@ -73,6 +73,6 @@ jobs:
           path: dist/
       - name: Configure for GitHub Packages
         run: npm pkg set name="@pedroab0/swr-catalyst"
-      - run: npm publish --provenance --access public
+      - run: npm publish --provenance --access public --tag ${{ github.event.release.prerelease && 'next' || 'latest' }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

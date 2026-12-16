@@ -4,6 +4,32 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.0] - Unreleased
+
+swr-catalyst now does only what SWR doesn't: refresh, update and read the cache by `id` and group. Read the [migration guide](docs/migration-1.0.md).
+
+### Breaking
+
+- Removed `useSWRCreate`, `useSWRUpdate`, `useSWRDelete`, `useStableKey`, `swrMutate`, `swrGetCache`, `to`, `MutationError` and `isMutationError`. Use SWR's `useSWRMutation` or `mutateById` with a promise, `mutate` and `try/catch`
+- `SWRKey.data` is now `params`, and optional
+- `mutateById` and `mutateByGroup` take `(target, data?, options?)`, like SWR's `mutate`. The scoped `mutate` moved into `options`, and passing `data` now revalidates by default
+- `undefined` data never clears the cache: pass `clear: true`
+- `resetCache(ids, mutate, options)` is now `resetCache(ids?, { mutate, revalidate })`
+- Errors are no longer wrapped: you get the original error from your API
+- The UMD build is replaced by CommonJS
+- `swr` 2.3.0 or later is required
+
+### Added
+
+- `useCache(target)` reads cached data without fetching
+- Targets: `mutateById({ id, params })` reaches one entry among several with the same `id`, matching `params` by part
+- `group` accepts a list, so a key can belong to several groups
+- `optimisticData`, `populateCache` and `revalidate` callbacks receive the key as their last argument
+- A development warning when the same data is written to more than one entry
+- `npx swr-catalyst add | update | status` copies the source into your project and keeps it up to date
+- `require("swr-catalyst/package.json")` works
+- New demo built around a tenant switch, covering the whole API
+
 ## [0.4.1] - 2026-12-14
 
 ### Added
