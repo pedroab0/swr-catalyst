@@ -10,7 +10,7 @@ Runs on pushes to `main` and pull requests to `main` and `release/**` (cancels s
 - **`lint`**: runs `npm run lint` (Biome).
 - **`typecheck`**: runs `npm run typecheck` (`tsconfig.json` and `examples/demo/tsconfig.json`).
 - **`build`**: runs `npm run build`, `npm run demo:build`, and `npm run size`; then packs the package, runs `npx swr-catalyst add` in an empty project and type-checks the copied code with `tsc --strict`, which catches files missing from `files`. Uploads `dist/` and `examples/demo/dist/` as the `dist` artifact.
-- **`test`** (matrix: Node `22.x`, `24.x`): runs `npm run test:coverage` (generates JUnit XML at `test-results/junit.xml` when `CI` is set), uploads coverage artifact and Codecov coverage from Node `22.x`, and uploads JUnit test results to Codecov.
+- **`test`** (matrix: Node `22.x`, `24.x`, `26.x`): runs `npm run test:coverage` (generates JUnit XML at `test-results/junit.xml` when `CI` is set), uploads coverage artifact and Codecov coverage from Node `22.x`, and uploads JUnit test results to Codecov.
 - **`compat`** (matrix: SWR 2.3.0, React 18): installs the older peer and runs the library tests (`npx vitest run --dir src`).
 - **`e2e`** (`needs: build`): downloads `dist`, installs Playwright browsers (5-minute limit), runs `npx playwright test`, and uploads `playwright-report/`.
 - **`ci-success`**: summary gate requiring all jobs above to succeed.
@@ -22,7 +22,7 @@ Runs on pull requests to `main` and `release/**`. Builds the library and comment
 Runs on `dependabot[bot]` pull requests to `main`. Executes `npm run lint:fix` and commits formatting updates when needed.
 
 ### Publish Package (`.github/workflows/publish.yml`)
-Runs when a GitHub Release is `created`:
+Runs when a GitHub Release is `published` (also when a draft is published later):
 
 - **`test-and-build`**: runs `npm run test:coverage` and `npm run build`, uploading `dist/`.
 - **`publish-npm`**: publishes `swr-catalyst` to npm with `--provenance`.
