@@ -274,6 +274,7 @@ describe("errors", () => {
       'Unknown function "mutateAll". Available: mutateById, mutateByGroup',
     ],
     [["add", "--foo"], 'Unknown option "--foo". Run with --help.'],
+    [["add", "--dir"], "--dir needs a value. Run with --help."],
     [
       ["status"],
       "Nothing found in src/lib/swr-catalyst. Run add, or use --dir.",
