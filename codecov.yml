@@ -29,6 +29,8 @@ ignore:
   - "src/**/*.spec.tsx"
   - "src/index.ts"
   - "src/testUtils/**"
+  - "bin/*.test.js"
+  - "bin/cli.js"
   - "dist/**"
   - "node_modules/**"
   - "**/*.d.ts"
@@ -45,3 +47,7 @@ component_management:
       name: Library
       paths:
         - src/**
+    - component_id: cli
+      name: CLI
+      paths:
+        - bin/**

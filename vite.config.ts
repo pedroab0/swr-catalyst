@@ -43,9 +43,11 @@ export default defineConfig({
         "src/**/*.spec.{ts,tsx}",
         "src/testUtils/**",
         "src/index.ts",
+        "bin/cli.js",
+        "bin/*.test.js",
         "examples/**",
       ],
-      include: ["src/**/*.{ts,tsx}"],
+      include: ["src/**/*.{ts,tsx}", "bin/**/*.js"],
       provider: "v8",
       reporter: ["text", "json", "html", "lcov"],
       thresholds: {

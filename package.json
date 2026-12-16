@@ -32,10 +32,15 @@
     },
     "./package.json": "./package.json"
   },
+  "bin": {
+    "swr-catalyst": "./bin/cli.js"
+  },
   "main": "./dist/swr-catalyst.cjs",
   "module": "./dist/swr-catalyst.js",
   "types": "./dist/index.d.mts",
   "files": [
+    "bin/*.js",
+    "!bin/*.test.js",
     "dist",
     "src/**/*.ts",
     "!src/**/*.test.ts",
