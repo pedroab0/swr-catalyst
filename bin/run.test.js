@@ -247,6 +247,19 @@ describe("file states", () => {
     expect(readFileSync(file("resetCache"), "utf8")).toBe(before);
     expect(existsSync(file("types"))).toBe(false);
   });
+
+  it("status shows edited files with news and files it did not create", async () => {
+    fromOld("resetCache", { extra: "export const mine = 1;\n" });
+    edit("useCache", (code) => code.replace(/^.*\n\n/, "// mine\n"));
+    const { code, out } = await cli(["status"]);
+    expect(code).toBe(1);
+    expect(out).toContain(
+      `! utils/resetCache/index.ts      edited by you, ${VERSION} has changes`
+    );
+    expect(out).toContain(
+      "! hooks/useCache/index.ts        not created by swr-catalyst"
+    );
+  });
 });
 
 describe("errors", () => {
