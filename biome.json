@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!examples/demo/public/mockServiceWorker.js"]
+    "includes": ["**"]
   },
   "formatter": {
     "enabled": true,
@@ -136,6 +136,9 @@
       ],
       "linter": {
         "rules": {
+          "correctness": {
+            "noComponentHookFactories": "off"
+          },
           "suspicious": {
             "noMisplacedAssertion": "off",
             "noExplicitAny": "off"
@@ -144,15 +147,6 @@
             "useDestructuring": "off"
           }
         }
-      }
-    },
-    {
-      "includes": ["src/__tests__/integration/setup/vitest.setup.ts"],
-      "linter": {
-        "enabled": false
-      },
-      "formatter": {
-        "enabled": false
       }
     },
     {

@@ -4,7 +4,7 @@ on:
   push:
     branches: [ main ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, "release/**" ]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -136,6 +136,35 @@ jobs:
           files: ./test-results/junit.xml
           fail_ci_if_error: false
 
+  compat:
+    name: Compat (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        include:
+          - { name: SWR 2.3.0, packages: swr@2.3.0 }
+          - { name: React 18, packages: react@18 react-dom@18 }
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "22.x"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install ${{ matrix.name }}
+        run: npm i --no-save ${{ matrix.packages }}
+
+      # --dir src: a plain "src" filter would also match examples/demo/src.
+      - name: Run library tests
+        run: npx vitest run --dir src
+
   e2e:
     name: E2E Tests
     runs-on: ubuntu-latest
@@ -161,6 +190,7 @@ jobs:
 
       - name: Install Playwright Browsers
         run: npx playwright install --with-deps
+        timeout-minutes: 5
 
       - name: Run Playwright tests
         run: npx playwright test
@@ -178,7 +208,7 @@ jobs:
     name: CI Success
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [ lint, typecheck, build, test, e2e ]
+    needs: [ lint, typecheck, build, test, compat, e2e ]
     if: always()
     steps:
       - name: Check all jobs
@@ -187,6 +217,7 @@ jobs:
              [[ "${{ needs.typecheck.result }}" != "success" ]] || \
              [[ "${{ needs.build.result }}" != "success" ]] || \
              [[ "${{ needs.test.result }}" != "success" ]] || \
+             [[ "${{ needs.compat.result }}" != "success" ]] || \
              [[ "${{ needs.e2e.result }}" != "success" ]]; then
             echo "One or more CI jobs failed"
             exit 1

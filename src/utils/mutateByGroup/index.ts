@@ -1,101 +1,65 @@
-import type { Arguments, MutatorOptions, ScopedMutator } from "swr";
-import { mutate } from "swr";
+import type { MutateCacheData, MutateCacheOptions } from "../../types";
 
-import { MutationError, type MutationErrorContext } from "@/errors";
-
-import { extractSWRKey } from "../extractSWRKey";
-import { isRevalidateOnly } from "../isRevalidateOnly";
+import { mutateMatching } from "../mutateMatching";
 
 /**
- * Mutates all SWR cache entries that belong to one or more groups.
+ * Revalidates, clears or updates all SWR cache entries that belong to one or more groups.
  *
- * This function updates or revalidates cache entries based on the `group` field in structured
- * SWR keys. Groups allow you to organize related caches and update them together. This is
- * particularly useful for managing related data that should be refreshed as a batch.
+ * This function finds cache entries by the `group` field of structured SWR keys. It's useful
+ * for refreshing different requests that depend on the same data, such as a list and its
+ * counter, with a single call.
  *
- * @template T - The type of data to update the cache with
+ * Same signature as SWR's `mutate`, except that `data` `undefined` never clears the cache.
  *
- * @param groups - A single group name or an array of group names to match in SWR keys
- * @param newData - Optional new data to update matching caches with.
- *   If omitted, caches are refetched and keep their current data on screen meanwhile
- * @param options - Optional SWR mutator options:
- *   - `revalidate`: Whether to trigger revalidation (default: true if no newData, false otherwise).
- *     Without `newData`, `false` clears the matching caches
- *   - `populateCache`: Whether to update the cache with returned data
- *   - `rollbackOnError`: Whether to rollback on error
- *   - `optimisticData`: Data to use for optimistic UI updates
- * @param scopedMutate - Optional scoped `mutate` function from `useSWRConfig()` for custom
- *   `<SWRConfig provider={...}>` caches (defaults to SWR's global `mutate`)
+ * @template TData - The type of the cached data
+ * @template TResult - The type of the value to write (defaults to `TData`)
  *
- * @returns Promise that resolves when all matching caches are updated, including the refetch of
- *   mounted keys when only revalidating
- * @throws {MutationError} Throws if the cache mutation fails, with context about the operation
+ * @param groups - A single group or a list of groups. A key matches if any of its groups is listed
+ * @param data - Optional new data for the matched entries:
+ *   - Omitted or `undefined`: the data is kept, and the entries are refetched
+ *   - A value: written to every matched entry
+ *   - A promise: awaited once, and its result written to every matched entry
+ *   - A function: run once per matched entry, with its current data and its key
+ * @param options - Optional SWR mutator options, plus:
+ *   - `clear`: Whether to clear the cached data first (default: false)
+ *   - `mutate`: Scoped `mutate` from `useSWRConfig()` for custom `<SWRConfig provider>` caches
+ *   - `revalidate`: Whether to refetch mounted entries (default: true)
  *
- * @example
- * // Update all caches in "users" group
- * await mutateByGroup("users", updatedUsersList);
- *
- * @example
- * // Revalidate multiple groups (e.g., after user login)
- * await mutateByGroup(["user-data", "user-settings", "notifications"]);
+ * @returns Promise that resolves when the data is written, or, without `data`, when the
+ *   refetch of the mounted entries ends. A failed refetch still resolves, with the error in `useSWR`
+ * @throws The original error, untouched, if the `data` promise or function fails.
+ *   Set `throwOnError: false` to resolve instead
  *
  * @example
- * // Update without revalidation
- * await mutateByGroup("posts", newPostsList, { revalidate: false });
+ * // Refetch everything in a group
+ * await mutateByGroup('billing');
  *
  * @example
- * // Organizing related data with groups
- * // Keys: { id: 'user-profile', group: 'user-data', data: '/api/user' }
- * //       { id: 'user-posts', group: 'user-data', data: '/api/posts' }
- * //       { id: 'user-comments', group: 'user-data', data: '/api/comments' }
- * //
- * // Refresh all user-related data at once:
- * await mutateByGroup("user-data");
+ * // One request, optimistic update on entries of different shapes, rollback on failure
+ * await mutateByGroup('members', api.addMember(member), {
+ *   optimisticData: (_, shown, key) =>
+ *     key.id === 'members' ? [...shown, member] : { total: shown.total + 1 },
+ *   populateCache: false
+ * });
  *
  * @remarks
- * - Only matches keys that have a `group` field defined
- * - Uses `extractSWRKey` to parse serialized cache keys
- * - If `newData` is provided, default revalidation is disabled
- * - If `newData` is omitted, caches are revalidated from the server by default
- *   and the other `options` are ignored. A failed refetch keeps the current data
- * - Pass several groups in one call to refetch them in parallel; awaited calls run one after another
- * - Groups are optional in SWR keys - keys without groups won't be matched
+ * - Only matches keys in the `SWRKey` format; other keys are ignored
+ * - Only reaches entries of a mounted `useSWR`, or one mounted before, since SWR stores
+ *   the original key only then. `useSWRInfinite` keys are never reached
+ * - In development, warns when the same value is written to more than one entry
  */
-export async function mutateByGroup<T = unknown>(
-  group: string | string[],
-  newData?: T,
-  options?: MutatorOptions,
-  scopedMutate: ScopedMutator = mutate
+// biome-ignore lint/suspicious/noExplicitAny: same default as SWR's mutate.
+export function mutateByGroup<TData = any, TResult = TData>(
+  groups: string | string[],
+  data?: MutateCacheData<TData, TResult>,
+  options?: MutateCacheOptions<TData, TResult>
 ): Promise<void> {
-  const groups = Array.isArray(group) ? group : [group];
+  const groupList = [groups].flat();
 
-  try {
-    const matches = (key: Arguments) => {
-      const extracted = extractSWRKey(key);
-      return extracted?.group ? groups.includes(extracted.group) : false;
-    };
-
-    if (isRevalidateOnly(newData, options)) {
-      await scopedMutate(matches);
-      return;
-    }
-
-    await scopedMutate(matches, () => newData, {
-      ...options,
-      revalidate: options?.revalidate ?? false,
-    });
-  } catch (error) {
-    throw new MutationError(
-      `Failed to mutate cache by group(s): ${groups.join(", ")}. ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-      {
-        data: newData,
-        key: null,
-        operation: "update",
-        timestamp: Date.now(),
-      } as MutationErrorContext,
-      error
-    );
-  }
+  return mutateMatching(
+    (key) =>
+      [key.group ?? []].flat().some((group) => groupList.includes(group)),
+    data,
+    options
+  );
 }

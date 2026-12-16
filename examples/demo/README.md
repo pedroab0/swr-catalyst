@@ -1,35 +1,84 @@
 # Demo App
 
-This demo is a guided playground for `swr-catalyst` with in-screen comments, a dark UI, and event instrumentation.
+One screen that answers a single question: **what happens in the rest of the app when something changes here?**
 
-## What it demonstrates
+It is a small admin for a company, with an in-memory API. Each of the four panels fetches with its own `useSWR`, like distant components in a real app. Every action runs a `swr-catalyst` call, prints it under **Last call** and lights up the panels it reached.
 
-- Mutation hooks: `useSWRCreate`, `useSWRUpdate`, `useSWRDelete`
-- Optimistic updates + rollback behavior
-- `MutationError` helpers (`getUserMessage`, `isNetworkError`, `isValidationError`, `toJSON`)
-- Cache utilities: `mutateById`, `mutateByGroup`, `resetCache`
-- Utility helpers: `swrMutate`, `swrGetCache`, `extractSWRKey`, `to`
-- `useStableKey` behavior
-- Action timeline with replay and cache diff inspection
-- Scenario presets and runtime data mode switching (`inMemory` or `msw`)
+## What it shows
 
-## Architecture
+**Colour is the group.** `members` is blue and `billing` is orange, the same on the buttons, on the key printed in each panel and in Last call. A call to a group lights only the panels in that group; the others keep their data and their fetch count.
 
-The demo app follows a feature-based folder structure to ensure maintainability and scalability:
+| Panel | Key | Groups |
+| :--- | :--- | :--- |
+| Members | `members` + `companyId` | `members` |
+| Member | `member` + `companyId`, `memberId` | none |
+| Pending payments | `pending` + `companyId` | `members`, `billing` |
+| Invoice | `invoice` + `companyId` | `billing` |
 
-- **`src/features/`**: Domain-specific modules containing their own components, hooks, and tests.
-  - `todos`: CRUD logic and UI.
-  - `scenario`: Scenario presets and failure mode state.
-  - `timeline`: Event tracking and replay.
-  - `cache`: Cache viewing and diffing.
-  - `core`: Shared layout components (header, toasts, overlays).
-- **`src/hooks/`**: Shared orchestration hooks (`useAppController.ts` for event reporting and global state transitions, `useTrackedAction.ts` for tracked cache diffs and error capture).
-- **`src/testUtils/`**: Shared Vitest isolation helpers (`demoTestHelpers.tsx`) for resetting demo state and isolating SWR cache per test.
-- **Path Aliases**: Uses the `@demo/` alias for clean, absolute imports within the demo source.
+| Action | Call | What to look at |
+| :--- | :--- | :--- |
+| Add member | `mutateByGroup("members", promise, { optimisticData, populateCache: false })` | Members and Pending change at once; Member and Invoice do not fetch |
+| Add member with **Fail next** | Same | Both roll back and the original error shows |
+| Rename | `mutateById({ id: "member", params: { memberId } }, promise, { revalidate: false })`, then `mutateById("members")` | Member shows the API answer without a fetch; the list revalidates; other cached members stay |
+| Pay invoice | `mutateByGroup("billing")` after the write | Pending and Invoice revalidate and keep their data meanwhile |
+| Pay invoice with **Clear first** | `mutateByGroup("billing", undefined, { clear: true })` | Both empty before fetching |
+| Change company | `resetCache(["me"])` | The company is in `params`: new keys fetch on their own, old entries stay empty |
+| Change role | `resetCache(["me"], { revalidate: true })` | The role is in no key, so the same keys fetch again; Team gets "No access" on Invoice |
+| Log out | `resetCache()` | Everything empties, nothing fetches |
+
+`useCache` reads, always in a component that does not fetch:
+
+- **User name** in the header: `useCache(keys.me)`, the whole key.
+- **Rename button**: `useCache({ id: "member", params: { memberId } })`, one of several cached members.
+- **"3 members"** next to Pending payments: `useCache("members")`, the id alone.
+
+The **Cache** strip lists every entry read back with `extractSWRKey`. Emptied entries stay in the cache, marked "(empty)".
+
+The `mutate` option, for apps with their own `<SWRConfig value={{ provider }}>`, is left out: it would add `{ mutate }` to every call. The library tests cover it.
+
+## Files
+
+```text
+src/
+├── main.tsx
+├── App.tsx              # session and UI state; wires actions to components
+├── App.test.tsx
+├── styles.css           # tokens, base elements and page layout
+├── actions/             # every swr-catalyst write, with the code Last call shows
+│   ├── types.ts         # Action, Tone, inGroup
+│   ├── addMember.ts
+│   ├── renameMember.ts
+│   ├── payInvoice.ts
+│   └── session.ts       # changeCompany, changeRole, logout
+├── api/                 # in-memory API with latency, failures and fetch counts
+│   ├── index.ts
+│   ├── data.ts
+│   └── types.ts
+├── hooks/
+│   └── useLastCall.ts   # runs an action and keeps the latest for Last call
+├── keys/                # every SWR key
+└── components/          # one folder each, with its own styles.css
+    ├── Panel/           # frame shared by the four panels: key, state, fetch count
+    ├── MembersPanel/    # one useSWR each
+    ├── MemberPanel/
+    ├── PendingPanel/
+    ├── InvoicePanel/
+    ├── Intro/
+    ├── SessionBar/      # company, role, user (useCache by whole key)
+    ├── ActionBar/       # writes and their options (useCache by params)
+    ├── LastCall/
+    ├── CacheStrip/      # cache entries via extractSWRKey
+    ├── CopyButton/
+    └── GroupTag/        # a group name in its colour
+```
+
+To add an action, write it in `actions/` and call it from `App.tsx` with `write()` (writes to the API) or `perform()` (cache only).
+
+`?delay=` sets the API latency in milliseconds (600 by default), so tests do not wait for it.
 
 ## Start
 
-From repository root:
+From the repository root:
 
 ```bash
 npm run demo:dev
@@ -44,30 +93,27 @@ npm run demo:preview
 
 ## Testing
 
-The demo app includes two layers of testing:
+Vitest tests in `src/App.test.tsx` run with the library tests:
 
-### 1. Integration Tests (Vitest)
-Feature-specific integration tests located within `src/features/**/__tests__`. These tests use [Vitest](https://vitest.dev/) and [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/) to verify domain logic in isolation.
-
-Run integration tests from the root:
 ```bash
 npx vitest run examples/demo
 ```
 
-### 2. End-to-End Tests (Playwright)
-A comprehensive E2E suite powered by [Playwright](https://playwright.dev/). These tests cover 100% of the demo's features across Chromium, Firefox, and WebKit, including visual regression and accessibility checks.
+Playwright tests in `e2e/` run in Chromium, Firefox and WebKit, with accessibility checks (axe) and a screenshot of the loaded screen:
 
-Run all E2E tests from the root:
 ```bash
+npm run demo:build
 npm run demo:test
 ```
 
 Open the interactive UI mode for debugging:
+
 ```bash
 npm run demo:test:ui
 ```
 
 Update local visual regression baseline screenshots:
+
 ```bash
 npm run demo:test:update
 ```
@@ -84,7 +130,7 @@ Visual regression tests are notoriously sensitive to OS-level rendering differen
 When you intentionally change the UI, you need to update both sets of images:
 
 1.  **Local (Mac):** Run `npm run demo:test:update`.
-2.  **CI (Linux):** 
+2.  **CI (Linux):**
     - Push your changes and let the CI fail.
     - Go to the failed GitHub Action run.
     - Download the `playwright-report` from the **Artifacts** section.
@@ -92,27 +138,3 @@ When you intentionally change the UI, you need to update both sets of images:
     - Commit and push the new Linux baselines.
 
 **Note:** Running the Mac tests will *not* overwrite the Linux files, and vice versa. You should commit both sets of files to the repository. This ensures that the CI environment remains the source of truth for Linux rendering, bypassing local hardware architecture differences (ARM64 vs AMD64).
-
-## Guided walkthrough
-
-1. Keep `Happy path` preset and run create/rename/toggle/delete in **Hooks Demo**.
-2. Set `Delay (ms)` to `1000+` to visualize `isMutating` and optimistic rows.
-3. Apply `Validation errors` to inspect **MutationError Inspector**.
-4. Use `Network slow` to test loading states under latency (no forced failures).
-5. In **Utilities Demo**, set target ids/groups and run utility actions.
-6. Open **Action Timeline** and select `Show cache diff` on any event.
-7. Use **Replay** on safe actions to rerun the same operation.
-8. Use **Reset demo state** to return todos/scenario/cache to baseline.
-
-## Data modes
-
-- `inMemory`: calls in-memory API functions directly
-- `msw`: uses `fetch` against MSW handlers (`/api/*`)
-
-If service workers are unavailable, the app falls back to `inMemory` and shows a warning toast.
-
-## Troubleshooting
-
-- If cache output is empty, run one fetch/mutation and click `swrGetCache read`.
-- If `msw` mode cannot start, keep `inMemory` mode (fully supported in tests).
-- If timeline is empty, run one action in Hooks or Utilities first.

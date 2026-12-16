@@ -1,100 +1,74 @@
-import type { Arguments, MutatorOptions, ScopedMutator } from "swr";
-import { mutate } from "swr";
+import type {
+  CacheTarget,
+  MutateCacheData,
+  MutateCacheOptions,
+} from "../../types";
 
-import { MutationError } from "@/errors";
-
-import { extractSWRKey } from "../extractSWRKey";
-import { isRevalidateOnly } from "../isRevalidateOnly";
+import { matchesTarget } from "../matchesTarget";
+import { mutateMatching } from "../mutateMatching";
 
 /**
- * Mutates all SWR cache entries that match one or more resource IDs.
+ * Revalidates, clears or updates all SWR cache entries that match one or more targets.
  *
- * This function updates or revalidates cache entries based on the `id` field in structured
- * SWR keys. It's useful for updating related data when a resource changes, or for
- * invalidating multiple caches at once.
+ * This function finds cache entries by the `id` field of structured SWR keys, optionally
+ * narrowed by `params`. It's useful for refreshing data from a distant part of the app
+ * after a change, without knowing the exact key.
  *
- * @template T - The type of data to update the cache with
+ * Same signature as SWR's `mutate`, except that `data` `undefined` never clears the cache.
  *
- * @param ids - A single ID string or an array of ID strings to match in SWR keys
- * @param newData - Optional new data to update matching caches with.
- *   If omitted, caches are refetched and keep their current data on screen meanwhile
- * @param options - Optional SWR mutator options:
- *   - `revalidate`: Whether to trigger revalidation (default: true if no newData, false otherwise).
- *     Without `newData`, `false` clears the matching caches
- *   - `populateCache`: Whether to update the cache with returned data
- *   - `rollbackOnError`: Whether to rollback on error
- *   - `optimisticData`: Data to use for optimistic UI updates
- * @param scopedMutate - Optional scoped `mutate` function from `useSWRConfig()` for custom
- *   `<SWRConfig provider={...}>` caches (defaults to SWR's global `mutate`)
+ * @template TData - The type of the cached data
+ * @template TResult - The type of the value to write (defaults to `TData`)
  *
- * @returns Promise that resolves when all matching caches are updated, including the refetch of
- *   mounted keys when only revalidating
- * @throws {MutationError} Throws if the cache mutation fails, with context about the operation
+ * @param targets - An `id`, an `{ id, params }` object with partial `params`, a full key,
+ *   or a list of them. A string matches every entry with that `id`
+ * @param data - Optional new data for the matched entries:
+ *   - Omitted or `undefined`: the data is kept, and the entries are refetched
+ *   - A value: written to every matched entry
+ *   - A promise: awaited once, and its result written to every matched entry
+ *   - A function: run once per matched entry, with its current data and its key
+ * @param options - Optional SWR mutator options, plus:
+ *   - `clear`: Whether to clear the cached data first (default: false)
+ *   - `mutate`: Scoped `mutate` from `useSWRConfig()` for custom `<SWRConfig provider>` caches
+ *   - `revalidate`: Whether to refetch mounted entries (default: true)
  *
- * @example
- * // Update all caches with id "user"
- * await mutateById("user", { name: "Pedro Barbosa", age: 30 });
- *
- * @example
- * // Revalidate multiple related caches without updating data
- * await mutateById(["todos", "user", "settings"]);
+ * @returns Promise that resolves when the data is written, or, without `data`, when the
+ *   refetch of the mounted entries ends. A failed refetch still resolves, with the error in `useSWR`
+ * @throws The original error, untouched, if the `data` promise or function fails.
+ *   Set `throwOnError: false` to resolve instead
  *
  * @example
- * // Update with custom revalidation options
- * await mutateById("todos", newTodosList, {
- *   revalidate: false, // Don't fetch from server
- *   populateCache: true
- * });
+ * // Refetch every entry of an id, keeping the current data on screen
+ * await mutateById('members');
  *
  * @example
- * // Clear all user-related caches
- * await mutateById(["user", "user-profile", "user-settings"], undefined, {
- *   revalidate: false
- * });
+ * // Refetch several ids at once
+ * await mutateById(['members', 'invoices']);
+ *
+ * @example
+ * // Update only invoice 2, with one request to the API
+ * await mutateById({ id: 'invoice', params: { invoiceId: 2 } }, api.payInvoice(2));
+ *
+ * @example
+ * // Clear and refetch, showing the loading state
+ * await mutateById('members', undefined, { clear: true });
  *
  * @remarks
- * - Uses `extractSWRKey` to parse serialized cache keys
- * - Only matches keys with a structured format (containing an `id` field)
- * - If `newData` is provided, default revalidation is disabled (set explicitly if needed)
- * - If `newData` is omitted, caches are revalidated from the server by default
- *   and the other `options` are ignored. A failed refetch keeps the current data
- * - Pass several IDs in one call to refetch them in parallel; awaited calls run one after another
+ * - Only matches keys in the `SWRKey` format; other keys are ignored
+ * - Only reaches entries of a mounted `useSWR`, or one mounted before, since SWR stores
+ *   the original key only then. `useSWRInfinite` keys are never reached
+ * - In development, warns when the same value is written to more than one entry
  */
-export async function mutateById<T = unknown>(
-  ids: string | string[],
-  newData?: T,
-  options?: MutatorOptions,
-  scopedMutate: ScopedMutator = mutate
+// biome-ignore lint/suspicious/noExplicitAny: same default as SWR's mutate.
+export function mutateById<TData = any, TResult = TData>(
+  targets: CacheTarget | CacheTarget[],
+  data?: MutateCacheData<TData, TResult>,
+  options?: MutateCacheOptions<TData, TResult>
 ): Promise<void> {
-  const idList = typeof ids === "string" ? [ids] : ids;
+  const targetList = [targets].flat();
 
-  try {
-    const matches = (cacheKey: Arguments) => {
-      const extractedKey = extractSWRKey(cacheKey);
-      return extractedKey ? idList.includes(extractedKey.id) : false;
-    };
-
-    if (isRevalidateOnly(newData, options)) {
-      await scopedMutate(matches);
-      return;
-    }
-
-    await scopedMutate(matches, () => newData, {
-      ...options,
-      revalidate: options?.revalidate ?? false,
-    });
-  } catch (error) {
-    throw new MutationError(
-      `Failed to mutate cache by ID(s): ${idList.join(", ")}. ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-      {
-        data: newData,
-        key: null,
-        operation: "update",
-        timestamp: Date.now(),
-      },
-      error
-    );
-  }
+  return mutateMatching(
+    (key) => targetList.some((target) => matchesTarget(key, target)),
+    data,
+    options
+  );
 }

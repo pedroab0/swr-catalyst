@@ -1,0 +1,51 @@
+/* Cache strip */
+.cache {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 14px;
+  padding: 12px 16px;
+  background: var(--sunken);
+}
+.entries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.entry {
+  font: 12px / 1.4 var(--mono);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 6px;
+  padding: 3px 8px;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.entry .id {
+  font-weight: 650;
+  color: var(--text);
+}
+.entry .p {
+  color: var(--muted);
+}
+.entry.cleared {
+  background: transparent;
+  border-style: dashed;
+  color: var(--muted);
+}
+.entry.cleared .id {
+  color: var(--muted);
+  font-weight: 500;
+}
+.entry .tag {
+  font-family: var(--sans);
+  font-style: italic;
+}
+@media (max-width: 560px) {
+  .cache {
+    grid-template-columns: 1fr;
+  }
+}
