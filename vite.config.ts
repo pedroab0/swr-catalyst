@@ -33,7 +33,6 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      "@demo": resolve(import.meta.dirname, "./examples/demo/src"),
       "swr-catalyst": resolve(import.meta.dirname, "./src/index.ts"),
     },
   },

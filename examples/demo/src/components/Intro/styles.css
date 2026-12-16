@@ -1,0 +1,34 @@
+/* Intro */
+.intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+.brand {
+  margin: 0;
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+.tagline {
+  margin: 0;
+  color: var(--muted);
+  flex: 1 1 260px;
+}
+.install {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 4px 4px 10px;
+}
+.link {
+  display: inline-block;
+  padding: 4px 0;
+  color: var(--text);
+  text-underline-offset: 3px;
+}

@@ -5,10 +5,7 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["react", "vite/client"],
     "paths": {
-      "*": ["./*"],
-      "swr-catalyst": ["../../src/index.ts"],
-      "@demo/*": ["./src/*"],
-      "@/*": ["../../src/*"]
+      "swr-catalyst": ["../../src/index.ts"]
     },
     "moduleResolution": "bundler",
     "jsx": "react-jsx",

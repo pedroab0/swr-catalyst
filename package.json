@@ -68,7 +68,6 @@
     "@typescript/typescript6": "^6.0.2",
     "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^31.2.0",
-    "msw": "^3.0.10",
     "react": "^19.2.3",
     "react-dom": "^19.3.1",
     "size-limit": "^14.3.0",

@@ -1,0 +1,5 @@
+/* Same width for Copy and Copied, so nothing beside it moves. */
+.copy {
+  min-width: 4.75em;
+  justify-content: center;
+}

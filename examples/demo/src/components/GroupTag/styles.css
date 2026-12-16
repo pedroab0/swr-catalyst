@@ -1,0 +1,14 @@
+/* Group colour: one per group, same on buttons, keys and last call */
+.g {
+  border-radius: 4px;
+  padding: 0 4px;
+  font-weight: 600;
+}
+.g-members {
+  color: var(--members);
+  background: var(--members-chip);
+}
+.g-billing {
+  color: var(--billing);
+  background: var(--billing-chip);
+}

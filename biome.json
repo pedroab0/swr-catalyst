@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!examples/demo/public/mockServiceWorker.js"]
+    "includes": ["**"]
   },
   "formatter": {
     "enabled": true,

@@ -1,26 +1,18 @@
-import App from "@demo/App";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { SWRConfig } from "swr";
+
+// Base styles first: each component's own styles load after and build on them.
 import "./styles.css";
+
+import { App } from "./App";
 
 const rootElement = document.querySelector("#root");
 if (!rootElement) {
   throw new Error("Root element not found.");
 }
 
-const root = createRoot(rootElement);
-
-root.render(
+createRoot(rootElement).render(
   <StrictMode>
-    <SWRConfig
-      value={{
-        dedupingInterval: 0,
-        revalidateOnFocus: false,
-        shouldRetryOnError: false,
-      }}
-    >
-      <App />
-    </SWRConfig>
+    <App />
   </StrictMode>
 );

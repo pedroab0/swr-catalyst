@@ -1,0 +1,27 @@
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.toggle input {
+  width: 16px;
+  height: 16px;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.dot.members {
+  background: var(--members);
+}
+.dot.billing {
+  background: var(--billing);
+}
+.dot.id {
+  background: transparent;
+  border: 1.5px solid var(--muted);
+}
