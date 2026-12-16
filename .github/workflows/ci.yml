@@ -4,7 +4,7 @@ on:
   push:
     branches: [ main ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, "release/**" ]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -22,7 +22,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: "22.x"
+          node-version: "26.x"
           cache: "npm"
 
       - name: Install dependencies
@@ -42,7 +42,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: "22.x"
+          node-version: "26.x"
           cache: "npm"
 
       - name: Install dependencies
@@ -62,7 +62,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: "22.x"
+          node-version: "26.x"
           cache: "npm"
 
       - name: Install dependencies
@@ -76,6 +76,18 @@ jobs:
 
       - name: Check bundle size
         run: npm run size
+
+      # Catches files missing from "files"; no @types/node on purpose, like a Vite app.
+      - name: Test packed CLI
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          cd "$(mktemp -d)"
+          npm init -y
+          npm i "$RUNNER_TEMP"/swr-catalyst-*.tgz react swr typescript @types/react
+          npx swr-catalyst add
+          npx tsc --noEmit --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess \
+            --target es2022 --lib es2022,dom --module esnext --moduleResolution bundler \
+            lib/swr-catalyst/index.ts
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7.0.2
@@ -92,7 +104,7 @@ jobs:
     timeout-minutes: 15
     strategy:
       matrix:
-        node-version: [ 22.x, 24.x ]
+        node-version: [ 22.x, 24.x, 26.x ]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7.0.1
@@ -110,7 +122,7 @@ jobs:
         run: npm run test:coverage
 
       - name: Upload coverage to artifact
-        if: matrix.node-version == '22.x'
+        if: matrix.node-version == '26.x'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: coverage
@@ -118,7 +130,7 @@ jobs:
           retention-days: 7
 
       - name: Upload coverage to Codecov
-        if: matrix.node-version == '22.x'
+        if: matrix.node-version == '26.x'
         uses: codecov/codecov-action@v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -130,11 +142,42 @@ jobs:
 
       - name: Upload test results to Codecov
         if: ${{ !cancelled() }}
-        uses: codecov/test-results-action@v1
+        uses: codecov/codecov-action@v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./test-results/junit.xml
+          disable_search: true
+          report_type: test_results
           fail_ci_if_error: false
+
+  compat:
+    name: Compat (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        include:
+          - { name: SWR 2.3.0, packages: swr@2.3.0 }
+          - { name: React 18, packages: react@18 react-dom@18 }
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "26.x"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install ${{ matrix.name }}
+        run: npm i --no-save ${{ matrix.packages }}
+
+      # --dir src: a plain "src" filter would also match examples/demo/src.
+      - name: Run library tests
+        run: npx vitest run --dir src
 
   e2e:
     name: E2E Tests
@@ -148,7 +191,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: "22.x"
+          node-version: "26.x"
           cache: "npm"
 
       - name: Install dependencies
@@ -161,6 +204,7 @@ jobs:
 
       - name: Install Playwright Browsers
         run: npx playwright install --with-deps
+        timeout-minutes: 5
 
       - name: Run Playwright tests
         run: npx playwright test
@@ -178,7 +222,7 @@ jobs:
     name: CI Success
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [ lint, typecheck, build, test, e2e ]
+    needs: [ lint, typecheck, build, test, compat, e2e ]
     if: always()
     steps:
       - name: Check all jobs
@@ -187,6 +231,7 @@ jobs:
              [[ "${{ needs.typecheck.result }}" != "success" ]] || \
              [[ "${{ needs.build.result }}" != "success" ]] || \
              [[ "${{ needs.test.result }}" != "success" ]] || \
+             [[ "${{ needs.compat.result }}" != "success" ]] || \
              [[ "${{ needs.e2e.result }}" != "success" ]]; then
             echo "One or more CI jobs failed"
             exit 1

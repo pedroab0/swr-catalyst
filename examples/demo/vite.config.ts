@@ -8,8 +8,6 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      "@": resolve(import.meta.dirname, "../../src"),
-      "@demo": resolve(import.meta.dirname, "src"),
       "swr-catalyst": resolve(import.meta.dirname, "../../src/index.ts"),
     },
   },
@@ -20,10 +18,7 @@ export default defineConfig({
     globals: true,
     name: "demo",
     setupFiles: [
-      resolve(
-        import.meta.dirname,
-        "../../src/__tests__/integration/setup/vitest.setup.ts"
-      ),
+      resolve(import.meta.dirname, "../../src/testUtils/vitest.setup.ts"),
     ],
   },
 });

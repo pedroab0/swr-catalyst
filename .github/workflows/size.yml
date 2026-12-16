@@ -2,7 +2,7 @@ name: Bundle Size
 
 on:
   pull_request:
-    branches: [ main ]
+    branches: [ main, "release/**" ]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -23,17 +23,32 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: "22.x"
+          node-version: "26.x"
           cache: "npm"
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Build package
-        run: npm run build
+      - name: Measure this branch
+        run: |
+          npm run build
+          npx size-limit --json > "$RUNNER_TEMP/head.json" || true
 
-      - name: Check bundle size
-        uses: andresz1/size-limit-action@v1
+      - name: Checkout base branch
+        uses: actions/checkout@v7.0.1
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          skip_step: install
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+
+      # The base may not build (or may predate size-limit): the report then marks every check as new.
+      - name: Measure base branch
+        working-directory: base
+        run: |
+          npm ci && npm run build && npx size-limit --json > "$RUNNER_TEMP/base.json" || true
+
+      - name: Comment on the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node .github/scripts/sizeReport.js "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/head.json" > "$RUNNER_TEMP/size.md"
+          gh pr comment ${{ github.event.pull_request.number }} --repo "$GITHUB_REPOSITORY" --edit-last --create-if-none --body-file "$RUNNER_TEMP/size.md"

@@ -1,14 +1,14 @@
 {
   "name": "swr-catalyst",
-  "version": "0.4.1",
-  "description": "A lightweight, declarative library to simplify data mutations with SWR.",
+  "version": "1.0.0",
+  "description": "Refresh, update and read SWR data from anywhere in your app.",
   "keywords": [
     "swr",
     "react",
-    "hooks",
-    "mutation",
-    "data fetching",
     "cache",
+    "revalidation",
+    "invalidation",
+    "multi-tenant",
     "stale-while-revalidate"
   ],
   "repository": {
@@ -27,15 +27,24 @@
       },
       "require": {
         "types": "./dist/index.d.cts",
-        "default": "./dist/swr-catalyst.umd.cjs"
+        "default": "./dist/swr-catalyst.cjs"
       }
-    }
+    },
+    "./package.json": "./package.json"
   },
-  "main": "./dist/swr-catalyst.umd.cjs",
+  "bin": {
+    "swr-catalyst": "./bin/cli.js"
+  },
+  "main": "./dist/swr-catalyst.cjs",
   "module": "./dist/swr-catalyst.js",
   "types": "./dist/index.d.mts",
   "files": [
-    "dist"
+    "bin/*.js",
+    "!bin/*.test.js",
+    "dist",
+    "src/**/*.ts",
+    "!src/**/*.test.ts",
+    "!src/testUtils"
   ],
   "scripts": {
     "build": "vite build",
@@ -51,8 +60,6 @@
     "size": "size-limit",
     "test": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:integration": "vitest run src/__tests__/integration",
-    "test:unit": "vitest run --exclude 'src/__tests__/**'",
     "typecheck": "tsc --noEmit && tsc --noEmit -p examples/demo/tsconfig.json"
   },
   "devDependencies": {
@@ -66,7 +73,6 @@
     "@typescript/typescript6": "^6.0.2",
     "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^31.2.0",
-    "msw": "^3.0.10",
     "react": "^19.2.3",
     "react-dom": "^19.3.1",
     "size-limit": "^14.3.0",
@@ -78,7 +84,7 @@
   },
   "peerDependencies": {
     "react": "^18.0.0 || ^19.0.0",
-    "swr": "^2.0.0"
+    "swr": "^2.3.0"
   },
   "engines": {
     "node": ">=22.0.0"

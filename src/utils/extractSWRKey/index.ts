@@ -1,6 +1,6 @@
 import type { Arguments } from "swr";
 
-import type { SWRKey } from "@/types";
+import type { SWRKey } from "../../types";
 
 type ParseResult = [value: unknown, nextIndex: number];
 
@@ -16,6 +16,14 @@ function isValidKeyObject(value: unknown): value is NonNullable<SWRKey> {
     value !== null &&
     "id" in value &&
     typeof value.id === "string"
+  );
+}
+
+/** A group name or a list of group names. */
+function isGroup(value: unknown): value is string | string[] {
+  return (
+    typeof value === "string" ||
+    (Array.isArray(value) && value.every((item) => typeof item === "string"))
   );
 }
 
@@ -173,8 +181,8 @@ function parseObject(
  * Uses three strategies in order:
  * 1. **Direct object check**: returns the key directly if it already has a string `id`
  * 2. **SWR `stableHash` parser**: depth-aware top-level parser for `#...` strings that
- *    preserves nested objects/arrays/primitives in `data`, decodes JSON escapes, and
- *    prevents nested fields inside `data` from spoofing top-level `id`/`group`
+ *    preserves nested objects/arrays/primitives in `params`, decodes JSON escapes, and
+ *    prevents nested fields inside `params` from spoofing top-level `id`/`group`
  * 3. **JSON fallback**: parses JSON-serialized key objects with a string `id`
  *
  * @param cacheKey - The SWR cache key to extract from (object or serialized string)
@@ -182,18 +190,18 @@ function parseObject(
  *
  * @example
  * // Direct object
- * extractSWRKey({ id: 'todos', data: '/api/todos' })
- * // Returns: { id: 'todos', data: '/api/todos' }
+ * extractSWRKey({ id: 'todos', params: { page: 1 } })
+ * // Returns: { id: 'todos', params: { page: 1 } }
  *
  * @example
- * // Serialized SWR key with nested object data
- * extractSWRKey('#id:"todos",group:"tasks",data:#url:"/api/todos",page:1,,')
- * // Returns: { id: 'todos', group: 'tasks', data: { url: '/api/todos', page: 1 } }
+ * // Serialized SWR key with nested params and a group list
+ * extractSWRKey('#params:#page:1,,id:"todos",group:@"tasks","lists",,')
+ * // Returns: { id: 'todos', group: ['tasks', 'lists'], params: { page: 1 } }
  *
  * @example
  * // JSON fallback
- * extractSWRKey('{"id":"todos","data":"/api/todos"}')
- * // Returns: { id: 'todos', data: '/api/todos' }
+ * extractSWRKey('{"id":"todos","params":{"page":1}}')
+ * // Returns: { id: 'todos', params: { page: 1 } }
  */
 export function extractSWRKey(cacheKey: Arguments): SWRKey | null {
   if (isValidKeyObject(cacheKey)) {
@@ -206,14 +214,17 @@ export function extractSWRKey(cacheKey: Arguments): SWRKey | null {
 
   if (cacheKey.startsWith("#")) {
     const parsed = parseObject(cacheKey, 0, true)?.[0];
-    if (isValidKeyObject(parsed)) {
-      return {
-        data: parsed.data,
-        group: typeof parsed.group === "string" ? parsed.group : undefined,
-        id: parsed.id,
-      };
+    if (!isValidKeyObject(parsed)) {
+      return null;
     }
-    return null;
+    const key: NonNullable<SWRKey> = { id: parsed.id };
+    if (isGroup(parsed.group)) {
+      key.group = parsed.group;
+    }
+    if ("params" in parsed) {
+      key.params = parsed.params;
+    }
+    return key;
   }
 
   try {

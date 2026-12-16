@@ -1,0 +1,28 @@
+/* Last call */
+.lastcall {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: 8px 14px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.lastcall pre {
+  margin: 0;
+  font: 13px / 1.55 var(--mono);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.notice {
+  margin: 6px 0 0;
+  color: var(--error);
+  font-size: 14px;
+}
+@media (max-width: 560px) {
+  .lastcall {
+    grid-template-columns: 1fr;
+  }
+  .lastcall .btn {
+    justify-self: start;
+  }
+}

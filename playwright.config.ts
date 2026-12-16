@@ -6,10 +6,10 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   expect: {
     timeout: 15 * 1000,
-    /* Increase tolerance for cross-platform rendering differences (Mac ARM vs CI x86) */
+    /* Room for font antialiasing between machines; a whole panel changing still fails. */
     toHaveScreenshot: {
       animations: "disabled",
-      maxDiffPixelRatio: 0.15,
+      maxDiffPixelRatio: 0.02,
       threshold: 0.2,
     },
   },

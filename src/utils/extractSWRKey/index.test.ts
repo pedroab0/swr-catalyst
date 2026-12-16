@@ -1,14 +1,14 @@
 import { type Key, unstable_serialize } from "swr";
 import { describe, expect, it } from "vitest";
 
-import type { SWRKey } from "@/types";
+import type { SWRKey } from "../../types";
 
 import { extractSWRKey } from "./index";
 
 describe("extractSWRKey", () => {
   it("should return the same object if it is a valid SWRKey object", () => {
     const key: SWRKey = {
-      data: { name: "John" },
+      params: { name: "John" },
       group: "users",
       id: "user-1",
     };
@@ -16,20 +16,20 @@ describe("extractSWRKey", () => {
   });
 
   it("should extract data from a serialized SWRKey string", () => {
-    const keyString = '#id:"user-1",group:"users",data:"some-data"';
-    const expected = { data: "some-data", group: "users", id: "user-1" };
+    const keyString = '#id:"user-1",group:"users",params:"some-data"';
+    const expected = { params: "some-data", group: "users", id: "user-1" };
     expect(extractSWRKey(keyString)).toEqual(expected);
   });
 
   it("should handle serialized string with missing parts", () => {
     const keyString = '#id:"user-1"';
-    const expected = { data: undefined, group: undefined, id: "user-1" };
+    const expected = { id: "user-1" };
     expect(extractSWRKey(keyString)).toEqual(expected);
   });
 
   it("should handle escaped quotes, newlines, tabs, backslashes, and unicode", () => {
     const original: SWRKey<string> = {
-      data: '/api/todos?filter="active"&path=a\\b\t日本語',
+      params: '/api/todos?filter="active"&path=a\\b\t日本語',
       group: 'grp\\"1',
       id: 'user"admin\nline2',
     };
@@ -38,23 +38,22 @@ describe("extractSWRKey", () => {
     expect(extractSWRKey(serialized)).toEqual(original);
   });
 
-  it("should not match nested group fields inside object data", () => {
+  it("should not match nested group fields inside object params", () => {
     const serialized = unstable_serialize({
-      data: { group: "fake-group", url: "/api/todos" },
+      params: { group: "fake-group", url: "/api/todos" },
       id: "todos",
     } as Key);
 
     const extracted = extractSWRKey(serialized);
     expect(extracted).toEqual({
-      data: { group: "fake-group", url: "/api/todos" },
-      group: undefined,
+      params: { group: "fake-group", url: "/api/todos" },
       id: "todos",
     });
   });
 
-  it("should parse keys with nested objects, arrays, numbers, booleans, and null in data", () => {
+  it("should parse keys with nested objects, arrays, numbers, booleans, and null in params", () => {
     const original = {
-      data: {
+      params: {
         active: false,
         empty: null,
         nested: { tags: [1, 2, true] },
@@ -70,21 +69,20 @@ describe("extractSWRKey", () => {
 
   it("should parse keys when SWR serializes another property before id", () => {
     const serialized = unstable_serialize({
-      data: "/api/todos",
+      params: "/api/todos",
       id: "todos",
       z: 1,
     } as Key);
 
     expect(extractSWRKey(serialized)).toEqual({
-      data: "/api/todos",
-      group: undefined,
+      params: "/api/todos",
       id: "todos",
     });
   });
 
-  it("should handle non-quoted special tokens like Date and RegExp in data", () => {
+  it("should handle non-quoted special tokens like Date and RegExp in params", () => {
     const serialized = unstable_serialize({
-      data: new Date("2025-01-01T00:00:00.000Z"),
+      params: new Date("2025-01-01T00:00:00.000Z"),
       group: "dates",
       id: "events",
     } as Key);
@@ -92,7 +90,23 @@ describe("extractSWRKey", () => {
     const extracted = extractSWRKey(serialized);
     expect(extracted?.id).toBe("events");
     expect(extracted?.group).toBe("dates");
-    expect(extracted?.data).toBe("2025-01-01T00:00:00.000Z");
+    expect(extracted?.params).toBe("2025-01-01T00:00:00.000Z");
+  });
+
+  it("should read group lists, with commas inside group names and params", () => {
+    const original: SWRKey = {
+      group: ["a,b", "c"],
+      id: "k",
+      params: { a: [1, "x,y"] },
+    };
+
+    expect(extractSWRKey(unstable_serialize(original as Key))).toEqual(
+      original
+    );
+  });
+
+  it("should drop a group that is not a string or a list of strings", () => {
+    expect(extractSWRKey('#group:@1,,id:"k",')).toEqual({ id: "k" });
   });
 
   it("should return null for a simple string that does not match", () => {
@@ -116,13 +130,13 @@ describe("extractSWRKey", () => {
     expect(extractSWRKey('#id:"unterminated')).toBeNull();
     expect(extractSWRKey("#broken")).toBeNull();
     expect(extractSWRKey('#group:"only-group",')).toBeNull();
-    expect(extractSWRKey('#id:"x",data:@#bad')).toBeNull();
+    expect(extractSWRKey('#id:"x",params:@#bad')).toBeNull();
     expect(extractSWRKey('#id:"\\x"')).toBeNull();
   });
 
   it("should extract data from a JSON format string (future-proofing)", () => {
-    const keyString = '{"id":"user-1","group":"users","data":"some-data"}';
-    const expected = { data: "some-data", group: "users", id: "user-1" };
+    const keyString = '{"id":"user-1","group":"users","params":"some-data"}';
+    const expected = { params: "some-data", group: "users", id: "user-1" };
     expect(extractSWRKey(keyString)).toEqual(expected);
   });
 

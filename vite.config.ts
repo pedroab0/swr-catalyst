@@ -9,16 +9,11 @@ export default defineConfig({
     lib: {
       entry: resolve(import.meta.dirname, "src/index.ts"),
       fileName: "swr-catalyst",
-      name: "swr-catalyst",
+      formats: ["es", "cjs"],
     },
     rollupOptions: {
-      external: ["react", "swr"],
-      output: {
-        globals: {
-          react: "React",
-          swr: "SWR",
-        },
-      },
+      // The regex also covers swr/_internal, used by useCache.
+      external: ["react", /^swr(?:\/|$)/],
     },
   },
   plugins: [
@@ -28,7 +23,7 @@ export default defineConfig({
         "src/**/*.test.tsx",
         "src/**/*.spec.ts",
         "src/**/*.spec.tsx",
-        "src/__tests__/**",
+        "src/testUtils/**",
       ],
       outDirs: [
         { dir: "dist", moduleFormat: "esm" },
@@ -38,8 +33,6 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      "@": resolve(import.meta.dirname, "./src"),
-      "@demo": resolve(import.meta.dirname, "./examples/demo/src"),
       "swr-catalyst": resolve(import.meta.dirname, "./src/index.ts"),
     },
   },
@@ -48,11 +41,13 @@ export default defineConfig({
       exclude: [
         "src/**/*.test.{ts,tsx}",
         "src/**/*.spec.{ts,tsx}",
-        "src/__tests__/**",
+        "src/testUtils/**",
         "src/index.ts",
+        "bin/cli.js",
+        "bin/*.test.js",
         "examples/**",
       ],
-      include: ["src/**/*.{ts,tsx}"],
+      include: ["src/**/*.{ts,tsx}", "bin/**/*.js"],
       provider: "v8",
       reporter: ["text", "json", "html", "lcov"],
       thresholds: {
@@ -70,6 +65,6 @@ export default defineConfig({
       junit: "./test-results/junit.xml",
     },
     reporters: process.env.CI ? ["default", "junit"] : ["default"],
-    setupFiles: ["./src/__tests__/integration/setup/vitest.setup.ts"],
+    setupFiles: ["./src/testUtils/vitest.setup.ts"],
   },
 });
