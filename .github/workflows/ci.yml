@@ -77,6 +77,18 @@ jobs:
       - name: Check bundle size
         run: npm run size
 
+      # Catches files missing from "files"; no @types/node on purpose, like a Vite app.
+      - name: Test packed CLI
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          cd "$(mktemp -d)"
+          npm init -y
+          npm i "$RUNNER_TEMP"/swr-catalyst-*.tgz react swr typescript @types/react
+          npx swr-catalyst add
+          npx tsc --noEmit --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess \
+            --target es2022 --lib es2022,dom --module esnext --moduleResolution bundler \
+            lib/swr-catalyst/index.ts
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7.0.2
         with:
