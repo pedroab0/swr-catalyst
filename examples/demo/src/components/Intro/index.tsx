@@ -8,7 +8,7 @@ export function Intro() {
     <header className="intro">
       <h1 className="brand">swr-catalyst</h1>
       <p className="tagline">
-        Revalidate and read the SWR cache by id, params and group.
+        Refresh, update and read SWR data from anywhere in your app.
       </p>
       <span className="install">
         <code>npm i swr-catalyst</code>

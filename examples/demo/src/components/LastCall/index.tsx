@@ -18,14 +18,20 @@ function Code({ code }: { code: string }) {
   );
 }
 
+/** "Running…", "Done." or the error, with what was undone. */
+function statusOf(last: Call | null): string {
+  if (!last) {
+    return "";
+  }
+  if (last.error) {
+    return `${last.error} ${last.undo ?? ""}`.trim();
+  }
+  return last.done ? "Done." : "Running…";
+}
+
 /** The code the last action ran, and how it ended. Announced to screen readers. */
 export function LastCall({ last }: { last: Call | null }) {
-  let status = "";
-  if (last?.error) {
-    status = `${last.error} ${last.undo ?? ""}`;
-  } else if (last) {
-    status = last.done ? "Done." : "Running…";
-  }
+  const status = statusOf(last);
   return (
     <section aria-label="Last call" className="lastcall">
       <h2 className="label">Last call</h2>
@@ -37,9 +43,7 @@ export function LastCall({ last }: { last: Call | null }) {
         ) : (
           <p className="note">Nothing yet. Try an action above.</p>
         )}
-        {status && (
-          <p className={last?.error ? "notice" : "note"}>{status.trim()}</p>
-        )}
+        {status && <p className={last?.error ? "notice" : "note"}>{status}</p>}
       </div>
       <CopyButton text={last?.code ?? null} />
     </section>
