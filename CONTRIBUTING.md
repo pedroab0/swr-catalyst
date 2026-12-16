@@ -22,81 +22,90 @@ First off, thank you for considering contributing! It's people like you that mak
 
 ## Testing
 
-This project uses Vitest and Playwright for testing with three types of tests:
+This project uses Vitest for the library, the CLI and the demo, and Playwright for the demo in real browsers.
 
-### Test Commands
+### Commands
 
 | Command | Description |
 |---------|-------------|
 | `npm run lint` | Check linting and formatting with Biome |
 | `npm run lint:fix` | Auto-fix linting and formatting with Biome |
-| `npm run typecheck` | Type-check library (`tsconfig.json`) and demo (`examples/demo/tsconfig.json`) |
-| `npm run build` | Build library bundles and TypeScript declarations (`dist/`) |
+| `npm run typecheck` | Type-check the library (`tsconfig.json`) and the demo (`examples/demo/tsconfig.json`) |
+| `npm run build` | Build the ESM and CJS bundles and the type declarations (`dist/`) |
 | `npm run size` | Check bundle size budgets against `.size-limit.json` |
-| `npm test` | Run tests in watch mode |
-| `npm run test:unit` | Run unit tests only |
-| `npm run test:integration` | Run integration tests only |
-| `npm run test:coverage` | Run all tests with coverage report |
+| `npm test` | Run all Vitest tests in watch mode |
+| `npm run test:coverage` | Run all Vitest tests once, with coverage |
 | `npm run demo:dev` | Run the demo app locally |
 | `npm run demo:build` | Build the demo app |
-| `npm run demo:test` | Run E2E tests for the demo |
-| `npm run demo:test:ui` | Run E2E tests in interactive UI mode |
+| `npm run demo:test` | Run the Playwright tests for the demo |
+| `npm run demo:test:ui` | Run the Playwright tests in interactive UI mode |
 | `npm run demo:test:update` | Update local baseline screenshots |
 
-### Unit Tests
+### Library Tests
 
-Unit tests are **collocated** with their source files:
+Each function has its own folder, with its test next to it:
 
 ```
 src/
+├── index.ts               # Public exports
+├── types/                 # SWRKey, CacheTarget and option types
 ├── hooks/
-│   └── useSWRCreate/
-│       ├── index.ts        # Source
-│       └── index.test.ts   # Unit test
+│   └── useCache/
+│       ├── index.ts
+│       └── index.test.tsx
 ├── utils/
-│   └── mutateById/
-│       ├── index.ts        # Source
-│       └── index.test.ts   # Unit test
+│   ├── mutateById/
+│   ├── mutateByGroup/
+│   ├── mutateMatching/    # Shared by mutateById and mutateByGroup
+│   ├── matchesTarget/
+│   ├── resetCache/
+│   └── extractSWRKey/
+└── testUtils/             # Test helpers, not published
 ```
 
+Use relative imports only: the CLI copies this tree as it is.
+
 **Guidelines:**
-- Test individual functions/hooks in isolation
-- Mock external dependencies (SWR, fetch, etc.)
-- Focus on edge cases and error handling
+- Use real SWR. Never mock it: a mocked SWR hid the cache clearing bug of 0.4.0
+- Give each test its own cache with `renderHookWithSWR` or `createSWRWrapper` from `src/testUtils/swr.tsx`
+- Fake the API with plain promises; there is no HTTP mock
+- Cover the edge cases: falsy data, failed writes, rollbacks and keys that are not `SWRKey`
 - Keep tests fast and deterministic
 
-### Integration Tests
+```tsx
+import { waitFor } from "@testing-library/react";
+import useSWR from "swr";
 
-Integration tests live in a dedicated folder and test real interactions:
+import { renderHookWithSWR } from "../../testUtils/swr";
+import { useCache } from "./index";
 
+it("reads the cached data by id", async () => {
+  const key = { id: "me" };
+  const { result } = renderHookWithSWR(() => ({
+    cached: useCache<string>("me"),
+    swr: useSWR(key, async () => "Ana"),
+  }));
+
+  await waitFor(() => expect(result.current.cached).toBe("Ana"));
+});
 ```
-src/__tests__/integration/
-├── errors/           # Test error classes
-├── types/            # Shared test types
-├── helpers/          # Test utilities and fetchers
-├── setup/            # MSW server and Vitest setup
-├── hooks/            # Hook integration tests
-├── utilities/        # Utility integration tests
-└── scenarios/        # Complex scenario tests
-```
 
-**Guidelines:**
-- Use MSW (Mock Service Worker) to mock API responses
-- Test real SWR cache behavior (no mocking SWR)
-- Use `renderHookWithSWR` for isolated cache per test
-- Use `renderHookWithGlobalCache` for utility tests
-- Test error recovery, optimistic updates, and cache consistency
+### CLI Tests
+
+`bin/run.test.js` calls `run()` in a temporary folder, without spawning processes. It covers each command, file state, error message and exit code. In CI, the `build` job also packs the package, runs `npx swr-catalyst add` in an empty project and type-checks the result.
 
 ### End-to-End (E2E) Tests
 
 We use [Playwright](https://playwright.dev/) to test the demo application in real browsers (Chromium, Firefox, and WebKit). These tests ensure that the library integrates correctly within a React application and that the user interface behaves as expected.
 
 **Features tested:**
-- Full CRUD lifecycle with optimistic updates
-- Error handling and visual feedback
-- Cache utility interactions
+- Optimistic updates, rollbacks and clearing
+- Tenant and role switching, and logout
+- Keyboard use
 - Accessibility (via `axe-core`)
 - Visual regression (screenshot comparison)
+
+The demo's own Vitest tests live in `examples/demo/src/App.test.tsx`.
 
 Run E2E tests locally:
 ```bash
@@ -123,24 +132,6 @@ When you change the UI, you must update **both** sets:
 
 This ensures that the CI environment remains the source of truth for Linux rendering, avoiding discrepancies caused by local hardware differences (e.g., ARM64 vs AMD64).
 
-### Writing Integration Tests
-
-```typescript
-import { renderHookWithSWR, fetchTodos } from "../helpers";
-
-it("should fetch and cache data", async () => {
-  const { result } = renderHookWithSWR(() =>
-    useSWR(todosKey, fetchTodos)
-  );
-
-  await waitFor(() => {
-    expect(result.current.data).toBeDefined();
-  });
-
-  expect(result.current.data).toHaveLength(2);
-});
-```
-
 ### Test Coverage
 
 We aim for high test coverage. Run `npm run test:coverage` to generate a coverage report. The CI pipeline uploads coverage to [Codecov](https://codecov.io/).
@@ -150,6 +141,6 @@ We aim for high test coverage. Run `npm run test:coverage` to generate a coverag
 1.  Push your changes to your fork.
 2.  Open a pull request to the `main` branch of the original repository.
 3.  Provide a clear description of the problem and solution in your pull request. Include the relevant issue number if applicable.
-4.  Ensure all CI checks pass (lint, typecheck, build, tests).
+4.  Ensure all CI checks pass (lint, typecheck, build, tests, compat, E2E).
 
 Thank you for your contribution!

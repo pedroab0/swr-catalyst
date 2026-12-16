@@ -1,7 +1,7 @@
 {
   "name": "swr-catalyst",
   "version": "0.4.1",
-  "description": "Cache revalidation by id and group for SWR.",
+  "description": "Refresh, update and read SWR data from anywhere in your app.",
   "keywords": [
     "swr",
     "react",
