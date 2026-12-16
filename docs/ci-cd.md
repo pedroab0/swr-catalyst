@@ -5,12 +5,14 @@ GitHub Actions workflows live in `.github/workflows/` (source of truth) alongsid
 ## Workflows
 
 ### CI (`.github/workflows/ci.yml`)
+Single-run jobs use Node `26.x` (current LTS). The `test` matrix keeps `22.x`, the oldest version in `engines`.
+
 Runs on pushes to `main` and pull requests to `main` and `release/**` (cancels superseded runs per ref):
 
 - **`lint`**: runs `npm run lint` (Biome).
 - **`typecheck`**: runs `npm run typecheck` (`tsconfig.json` and `examples/demo/tsconfig.json`).
 - **`build`**: runs `npm run build`, `npm run demo:build`, and `npm run size`; then packs the package, runs `npx swr-catalyst add` in an empty project and type-checks the copied code with `tsc --strict`, which catches files missing from `files`. Uploads `dist/` and `examples/demo/dist/` as the `dist` artifact.
-- **`test`** (matrix: Node `22.x`, `24.x`, `26.x`): runs `npm run test:coverage` (generates JUnit XML at `test-results/junit.xml` when `CI` is set), uploads coverage artifact and Codecov coverage from Node `22.x`, and uploads JUnit test results to Codecov.
+- **`test`** (matrix: Node `22.x`, `24.x`, `26.x`): runs `npm run test:coverage` (generates JUnit XML at `test-results/junit.xml` when `CI` is set), uploads coverage artifact and Codecov coverage from Node `26.x`, and uploads JUnit test results to Codecov.
 - **`compat`** (matrix: SWR 2.3.0, React 18): installs the older peer and runs the library tests (`npx vitest run --dir src`).
 - **`e2e`** (`needs: build`): downloads `dist`, installs Playwright browsers (5-minute limit), runs `npx playwright test`, and uploads `playwright-report/`.
 - **`ci-success`**: summary gate requiring all jobs above to succeed.

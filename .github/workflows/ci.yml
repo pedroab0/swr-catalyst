@@ -22,7 +22,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: "22.x"
+          node-version: "26.x"
           cache: "npm"
 
       - name: Install dependencies
@@ -42,7 +42,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: "22.x"
+          node-version: "26.x"
           cache: "npm"
 
       - name: Install dependencies
@@ -62,7 +62,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: "22.x"
+          node-version: "26.x"
           cache: "npm"
 
       - name: Install dependencies
@@ -122,7 +122,7 @@ jobs:
         run: npm run test:coverage
 
       - name: Upload coverage to artifact
-        if: matrix.node-version == '22.x'
+        if: matrix.node-version == '26.x'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: coverage
@@ -130,7 +130,7 @@ jobs:
           retention-days: 7
 
       - name: Upload coverage to Codecov
-        if: matrix.node-version == '22.x'
+        if: matrix.node-version == '26.x'
         uses: codecov/codecov-action@v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -166,7 +166,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: "22.x"
+          node-version: "26.x"
           cache: "npm"
 
       - name: Install dependencies
@@ -191,7 +191,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: "22.x"
+          node-version: "26.x"
           cache: "npm"
 
       - name: Install dependencies
