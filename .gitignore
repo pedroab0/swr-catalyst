@@ -42,3 +42,4 @@ test-results/
 # Documentation
 /TODO.md
 /.specs
+.vercel
