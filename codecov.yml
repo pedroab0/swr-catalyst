@@ -28,6 +28,7 @@ ignore:
   - "src/**/*.spec.ts"
   - "src/**/*.spec.tsx"
   - "src/index.ts"
+  - "src/testUtils/**"
   - "dist/**"
   - "node_modules/**"
   - "**/*.d.ts"
@@ -40,15 +41,7 @@ component_management:
       - type: patch
         target: 80%
   individual_components:
-    - component_id: hooks
-      name: Hooks
+    - component_id: library
+      name: Library
       paths:
-        - src/hooks/**
-    - component_id: utils
-      name: Utilities
-      paths:
-        - src/utils/**
-    - component_id: errors
-      name: Error Classes
-      paths:
-        - src/errors/**
+        - src/**

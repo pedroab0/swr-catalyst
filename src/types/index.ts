@@ -1,107 +1,266 @@
-/**
- * Configuration options for mutation operations with optimistic updates.
- *
- * @template TCache - The type of the cached data (e.g., `Todo[]` for a list)
- * @template TData - The type of the mutation data (e.g., `Todo` for a single item)
- */
-export type MutateOptions<TCache, TData> = {
-  /**
-   * Function to optimistically update the cache before the mutation completes.
-   *
-   * Receives the current cached data and the new data being sent, and should return
-   * the updated cache value. This allows the UI to update instantly before the server responds.
-   *
-   * @param currentData - The current cache data (undefined if not yet fetched)
-   * @param data - The new data being sent to the server
-   * @returns The optimistically updated cache data
-   *
-   * @example
-   * // For create operations - add new item
-   * optimisticUpdate: (todos, newTodo) => [...todos, { ...newTodo, id: 'temp' }]
-   *
-   * @example
-   * // For update operations - update existing item
-   * optimisticUpdate: (todos, { id, data }) =>
-   *   todos.map(t => t.id === id ? { ...t, ...data } : t)
-   *
-   * @example
-   * // For delete operations - remove item
-   * optimisticUpdate: (todos, id) => todos.filter(t => t.id !== id)
-   */
-  optimisticUpdate?: (currentData: TCache | undefined, data: TData) => TCache;
-
-  /**
-   * Whether to rollback the optimistic update if the mutation fails.
-   *
-   * When true (default), the cache will be restored to its original state if an error occurs.
-   * Set to false to keep the optimistic update even on error (useful for offline-first apps).
-   *
-   * @default true
-   *
-   * @example
-   * // Rollback on error (default behavior)
-   * { rollbackOnError: true }
-   *
-   * @example
-   * // Keep optimistic update even on error
-   * { rollbackOnError: false }
-   */
-  rollbackOnError?: boolean;
-};
+import type { MutatorOptions, ScopedMutator } from "swr";
 
 /**
- * Structured cache key for SWR with support for grouping and custom data.
+ * Structured cache key for SWR with support for grouping and fetcher params.
  *
  * This key format enables advanced cache management features like:
  * - Batch mutations by ID or group
- * - Cache organization and relationships
+ * - Reading cached data by ID with `useCache()`
  * - Type-safe key handling
  *
- * @template T - The type of the data property (typically a string URL or identifier)
+ * @template T - The type of the params property (the arguments of the fetcher).
+ *   When given, `params` is required and typed in the fetcher. When omitted, `params` is optional
  *
  * @example
- * // Simple key with ID and data
- * const key: SWRKey = {
- *   id: 'todos',
- *   data: '/api/todos'
+ * // Simple key with ID only
+ * const key = {
+ *   id: 'me'
+ * } satisfies SWRKey;
+ *
+ * @example
+ * // Key with typed params, one cache entry per distinct value
+ * const key: SWRKey<{ invoiceId: number; locale: string }> = {
+ *   id: 'invoice',
+ *   params: { invoiceId: 2, locale: 'pt' }
  * };
+ * useSWR(key, ({ params }) => api.getInvoice(params.invoiceId, params.locale));
  *
  * @example
  * // Grouped key for related data
- * const key: SWRKey = {
- *   id: 'user-profile',
- *   group: 'user-data',
- *   data: '/api/user'
+ * const key: SWRKey<{ companyId: string }> = {
+ *   id: 'members',
+ *   group: ['members', 'billing'],
+ *   params: { companyId }
  * };
  *
  * @example
  * // Conditional key (null when not ready)
- * const key: SWRKey = userId
- *   ? { id: 'user', data: `/api/users/${userId}` }
+ * const key: SWRKey<{ userId: string }> = userId
+ *   ? { id: 'user', params: { userId } }
  *   : null;
  */
-export type SWRKey<T = unknown> = {
+export type SWRKey<T = never> =
+  | ({
+      /**
+       * Identifier of the request, shared by all its cache entries.
+       * Used by `mutateById()` and `useCache()` to find them.
+       *
+       * @example 'me', 'members', 'invoice'
+       */
+      id: string;
+
+      /**
+       * Optional group name, or list of names, for organizing related caches.
+       * Used by `mutateByGroup()` to batch update multiple related caches.
+       * A key matches if any of its groups is targeted.
+       *
+       * @example 'user-data', ['members', 'billing']
+       */
+      group?: string | string[];
+    } & ([T] extends [never]
+      ? {
+          /**
+           * Optional arguments of the fetcher, for requests that have any.
+           * Each distinct value is its own cache entry, which targets can tell apart.
+           *
+           * @example { invoiceId: 2 }, { companyId: 'c1', page: 1 }, 'user-123'
+           */
+          params?: unknown;
+        }
+      : {
+          /**
+           * Arguments of the fetcher.
+           * Each distinct value is its own cache entry, which targets can tell apart.
+           *
+           * @example { invoiceId: 2 }, { companyId: 'c1', page: 1 }, 'user-123'
+           */
+          params: T;
+        }))
+  | null;
+
+/**
+ * What `mutateById()` and `useCache()` look for in the cache.
+ *
+ * - A string matches every entry with that `id`.
+ * - An object matches the entries with that `id` whose `params` have the fields given.
+ *   Plain objects match by part, at any depth; other values must be equal.
+ *
+ * @example
+ * // Every invoice in the cache
+ * 'invoice'
+ *
+ * @example
+ * // Only invoice 2, in any locale
+ * { id: 'invoice', params: { invoiceId: 2 } }
+ *
+ * @example
+ * // A full key also works; its group is ignored
+ * keys.invoice(2)
+ */
+export type CacheTarget = string | { id: string; params?: unknown };
+
+type CacheKey = NonNullable<SWRKey>;
+
+/**
+ * New data for the matched cache entries, like the `data` argument of SWR's `mutate`.
+ *
+ * Unlike SWR, `undefined` never clears the cache: use the `clear` option.
+ *
+ * - A value, including `null`, `0`, `false` and `""`, is written to every matched entry.
+ * - A promise is awaited once and its result written to every matched entry.
+ * - A function runs once per matched entry, with its current data and its key.
+ *
+ * @template TData - The type of the cached data
+ * @template TResult - The type of the value to write (defaults to `TData`)
+ *
+ * @example
+ * // Write to the API once and update the cache with the response
+ * mutateById('members', api.addMember(member))
+ *
+ * @example
+ * // Update each entry from its own current data
+ * mutateById('invoice', (invoice, key) => ({ ...invoice, paid: true }))
+ *
+ * @remarks
+ * Pass a promise, not a function, to write to an API: a function runs once per
+ * matched entry, so it would send one request per entry, or none if nothing matches.
+ */
+export type MutateCacheData<TData, TResult = TData> =
+  | TResult
+  | Promise<TResult | undefined>
+  | ((
+      current: TData | undefined,
+      key: CacheKey
+    ) => TResult | Promise<TResult | undefined> | undefined);
+
+/**
+ * Options for `mutateById()` and `mutateByGroup()`.
+ *
+ * The options of SWR's `mutate`, plus `clear` and `mutate`. Callbacks also
+ * receive the key as last argument, to tell apart entries of different shapes.
+ *
+ * @template TData - The type of the cached data
+ * @template TResult - The type of the value to write (defaults to `TData`)
+ */
+// biome-ignore lint/suspicious/noExplicitAny: same default as SWR's MutatorOptions.
+export type MutateCacheOptions<TData = any, TResult = TData> = Omit<
+  MutatorOptions<TData, TResult>,
+  "optimisticData" | "populateCache" | "revalidate"
+> & {
   /**
-   * Unique identifier for the cache entry.
-   * Used by `mutateById()` to update specific caches.
+   * Whether to clear the cached data before anything else.
    *
-   * @example 'todos', 'user-profile', 'posts'
+   * When false (default), the current data stays on screen while it refetches.
+   * Set to true to show the loading state instead, such as when the old data
+   * belongs to another tenant.
+   *
+   * @default false
+   *
+   * @example
+   * // Clear and refetch
+   * mutateById('members', undefined, { clear: true })
+   *
+   * @example
+   * // Clear without refetching
+   * mutateById('members', undefined, { clear: true, revalidate: false })
    */
-  id: string;
+  clear?: boolean;
 
   /**
-   * Optional group name for organizing related caches.
-   * Used by `mutateByGroup()` to batch update multiple related caches.
+   * The scoped `mutate` to use instead of SWR's global one.
    *
-   * @example 'user-data', 'admin-panel', 'public-content'
+   * Required when the app sets a custom cache with `<SWRConfig value={{ provider }}>`.
+   *
+   * @example
+   * const { mutate } = useSWRConfig();
+   * mutateByGroup('members', undefined, { mutate });
    */
-  group?: string;
+  mutate?: ScopedMutator;
 
   /**
-   * The actual data used for cache lookups and fetching.
-   * Typically a URL endpoint, but can be any serializable value.
+   * Data to show at once, while the `data` promise is pending.
    *
-   * @example '/api/todos', '/api/users/123', { endpoint: '/api/data', params: {...} }
+   * Rolled back if the promise fails, unless `rollbackOnError` is false.
+   *
+   * @param committed - The data before the update
+   * @param displayed - The data on screen, which may include other optimistic updates
+   * @param key - The key of the entry being updated
+   * @returns The data to show until the promise settles
+   *
+   * @example
+   * // Different shapes in one group
+   * optimisticData: (_, shown, key) =>
+   *   key.id === 'members' ? [...shown, member] : { total: shown.total + 1 }
    */
-  data: T;
-} | null;
+  optimisticData?:
+    | TData
+    | ((
+        committed: TData | undefined,
+        displayed: TData | undefined,
+        key: CacheKey
+      ) => TData);
+
+  /**
+   * Whether to write the result of `data` to the cache, or how to merge it.
+   *
+   * Set to false when the API response is not the cached data, such as a
+   * created item for a cached list; the refetch brings the real data.
+   *
+   * @default true
+   *
+   * @param result - The resolved `data`
+   * @param current - The cached data of the entry
+   * @param key - The key of the entry being updated
+   * @returns The data to cache
+   *
+   * @example
+   * populateCache: (member, list, key) =>
+   *   key.id === 'members' ? [...list, member] : list
+   */
+  populateCache?:
+    | boolean
+    | ((result: TResult, current: TData | undefined, key: CacheKey) => TData);
+
+  /**
+   * Whether to refetch the matched entries that are mounted.
+   *
+   * A function decides per entry and only applies when `data` is given.
+   *
+   * @default true
+   *
+   * @example
+   * // Write without refetching
+   * mutateById('me', user, { revalidate: false })
+   *
+   * @example
+   * // Refetch only the counter
+   * revalidate: (_, key) => key.id === 'count'
+   */
+  revalidate?: boolean | ((data: TData, key: CacheKey) => boolean);
+};
+
+/**
+ * Options for `resetCache()`.
+ */
+export type ResetCacheOptions = {
+  /**
+   * The scoped `mutate` to use instead of SWR's global one.
+   *
+   * Required when the app sets a custom cache with `<SWRConfig value={{ provider }}>`.
+   */
+  mutate?: ScopedMutator;
+
+  /**
+   * Whether to refetch the mounted entries after clearing them.
+   *
+   * When false (default), the cache is left empty, as on logout.
+   * Set to true when the user stays, as on a tenant switch.
+   *
+   * @default false
+   *
+   * @example
+   * // Tenant switch: keep the user, refetch everything else
+   * resetCache(['me'], { revalidate: true })
+   */
+  revalidate?: boolean;
+};

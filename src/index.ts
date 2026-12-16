@@ -1,6 +1,14 @@
-export * from "./errors";
-export * from "./utils";
+export type {
+  CacheTarget,
+  MutateCacheData,
+  MutateCacheOptions,
+  ResetCacheOptions,
+  SWRKey,
+} from "./types";
 
-export * from "./hooks";
+export { extractSWRKey } from "./utils/extractSWRKey";
+export { mutateByGroup } from "./utils/mutateByGroup";
+export { mutateById } from "./utils/mutateById";
+export { resetCache } from "./utils/resetCache";
 
-export * from "./types";
+export { useCache } from "./hooks/useCache";
