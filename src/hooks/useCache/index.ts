@@ -32,10 +32,12 @@ function findEntries(cache: Cache, target: CacheTarget): string[] {
 
 /** The entries to follow: a full key still names its entry before anything is cached. */
 function entriesToWatch(found: string[], target: CacheTarget | null): string[] {
-  if (found.length > 0 || typeof target !== "object" || target === null) {
+  if (found.length > 0) {
     return found;
   }
-  return [unstable_serialize(target as Key)];
+  return target && typeof target === "object"
+    ? [unstable_serialize(target as Key)]
+    : [];
 }
 
 /** The data of the only entry that has any. Emptied entries stay in the cache, so they don't count. */
