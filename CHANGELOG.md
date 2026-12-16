@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-## [1.0.0] - Unreleased
+## [1.0.0] - 2026-12-16
 
 swr-catalyst now does only what SWR doesn't: refresh, update and read the cache by `id` and group. Read the [migration guide](docs/migration-1.0.md).
 
@@ -218,7 +218,8 @@ Initial release.
 - Full TypeScript support with generics
 - Comprehensive JSDoc documentation
 
-[Unreleased]: https://github.com/pedroab0/swr-catalyst/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/pedroab0/swr-catalyst/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/pedroab0/swr-catalyst/compare/v0.4.1...v1.0.0
 [0.4.1]: https://github.com/pedroab0/swr-catalyst/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/pedroab0/swr-catalyst/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/pedroab0/swr-catalyst/compare/v0.3.1...v0.3.2
