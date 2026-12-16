@@ -52,4 +52,4 @@ open coverage/index.html
 ```
 
 ### CI JUnit Report
-When `CI` is set, Vitest writes a JUnit XML report to `test-results/junit.xml` (gitignored), which `ci.yml` uploads to Codecov via `codecov/test-results-action`.
+When `CI` is set, Vitest writes a JUnit XML report to `test-results/junit.xml` (gitignored), which `ci.yml` uploads to Codecov via `codecov/codecov-action` with `report_type: test_results`.
