@@ -11,7 +11,7 @@ export function renameMember(member: Member): Action {
   const name = member.name === first ? `${first} Souza` : first;
   const target = { id: "member", params: { memberId: member.id } };
   return {
-    code: `mutateById({ id: "member", params: { memberId: "${member.id}" } }, api.renameMember("${member.id}", "${name}"), { revalidate: false })\nmutateById("members")`,
+    code: `await mutateById({ id: "member", params: { memberId: "${member.id}" } }, api.renameMember("${member.id}", "${name}"), { revalidate: false })\nawait mutateById("members")`,
     hits: (key) => key.id === "member" || key.id === "members",
     run: async () => {
       await mutateById(target, api.renameMember(member.id, name), {

@@ -1,4 +1,6 @@
-import type { MutatorOptions, ScopedMutator } from "swr";
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+import type { Cache, MutatorOptions, ScopedMutator } from "swr";
 
 /**
  * Structured cache key for SWR with support for grouping and fetcher params.
@@ -39,7 +41,7 @@ import type { MutatorOptions, ScopedMutator } from "swr";
  *   ? { id: 'user', params: { userId } }
  *   : null;
  */
-export type SWRKey<T = never> =
+export type SWRKey<T = never, TData = never> =
   | ({
       /**
        * Identifier of the request, shared by all its cache entries.
@@ -57,25 +59,31 @@ export type SWRKey<T = never> =
        * @example 'user-data', ['members', 'billing']
        */
       group?: string | string[];
-    } & ([T] extends [never]
-      ? {
-          /**
-           * Optional arguments of the fetcher, for requests that have any.
-           * Each distinct value is its own cache entry, which targets can tell apart.
-           *
-           * @example { invoiceId: 2 }, { companyId: 'c1', page: 1 }, 'user-123'
-           */
-          params?: unknown;
-        }
+    } & ([TData] extends [never]
+      ? unknown
       : {
-          /**
-           * Arguments of the fetcher.
-           * Each distinct value is its own cache entry, which targets can tell apart.
-           *
-           * @example { invoiceId: 2 }, { companyId: 'c1', page: 1 }, 'user-123'
-           */
-          params: T;
-        }))
+          /** Exists only in the types: the type of the cached data. Never set it. */
+          readonly "~data"?: TData;
+        }) &
+      ([T] extends [never]
+        ? {
+            /**
+             * Optional arguments of the fetcher, for requests that have any.
+             * Each distinct value is its own cache entry, which targets can tell apart.
+             *
+             * @example { invoiceId: 2 }, { companyId: 'c1', page: 1 }, 'user-123'
+             */
+            params?: unknown;
+          }
+        : {
+            /**
+             * Arguments of the fetcher.
+             * Each distinct value is its own cache entry, which targets can tell apart.
+             *
+             * @example { invoiceId: 2 }, { companyId: 'c1', page: 1 }, 'user-123'
+             */
+            params: T;
+          }))
   | null;
 
 /**
@@ -94,17 +102,22 @@ export type SWRKey<T = never> =
  * { id: 'invoice', params: { invoiceId: 2 } }
  *
  * @example
- * // A full key also works; its group is ignored
+ * // A full key also works. It matches entries with more fields in `params`; its group is ignored
  * keys.invoice(2)
  */
 export type CacheTarget = string | { id: string; params?: unknown };
+
+/** A `CacheTarget` that hands over the data type of an `SWRKey<T, TData>`. */
+export type TypedTarget<TData> =
+  string | { id: string; params?: unknown; readonly "~data"?: TData };
 
 type CacheKey = NonNullable<SWRKey>;
 
 /**
  * New data for the matched cache entries, like the `data` argument of SWR's `mutate`.
  *
- * Unlike SWR, `undefined` never clears the cache: use the `clear` option.
+ * Unlike SWR, `undefined` never clears the cache, not even when a promise or function returns
+ * it: use the `clear` option.
  *
  * - A value, including `null`, `0`, `false` and `""`, is written to every matched entry.
  * - A promise is awaited once and its result written to every matched entry.
@@ -115,11 +128,11 @@ type CacheKey = NonNullable<SWRKey>;
  *
  * @example
  * // Write to the API once and update the cache with the response
- * mutateById('members', api.addMember(member))
+ * mutateById({ id: 'invoice', params: { invoiceId: 2 } }, api.payInvoice(2))
  *
  * @example
  * // Update each entry from its own current data
- * mutateById('invoice', (invoice, key) => ({ ...invoice, paid: true }))
+ * mutateById('invoice', (invoice, key) => invoice && { ...invoice, paid: true })
  *
  * @remarks
  * Pass a promise, not a function, to write to an API: a function runs once per
@@ -169,7 +182,8 @@ export type MutateCacheOptions<TData = any, TResult = TData> = Omit<
   /**
    * The scoped `mutate` to use instead of SWR's global one.
    *
-   * Required when the app sets a custom cache with `<SWRConfig value={{ provider }}>`.
+   * Required when the app sets a custom cache with `<SWRConfig value={{ provider }}>`:
+   * without it, the call changes nothing.
    *
    * @example
    * const { mutate } = useSWRConfig();
@@ -188,9 +202,9 @@ export type MutateCacheOptions<TData = any, TResult = TData> = Omit<
    * @returns The data to show until the promise settles
    *
    * @example
-   * // Different shapes in one group
+   * // Different shapes in one group; `shown` is undefined while an entry loads
    * optimisticData: (_, shown, key) =>
-   *   key.id === 'members' ? [...shown, member] : { total: shown.total + 1 }
+   *   shown && (key.id === 'members' ? [...shown, member] : { total: shown.total + 1 })
    */
   optimisticData?:
     | TData
@@ -198,7 +212,7 @@ export type MutateCacheOptions<TData = any, TResult = TData> = Omit<
         committed: TData | undefined,
         displayed: TData | undefined,
         key: CacheKey
-      ) => TData);
+      ) => TData | undefined);
 
   /**
    * Whether to write the result of `data` to the cache, or how to merge it.
@@ -215,11 +229,15 @@ export type MutateCacheOptions<TData = any, TResult = TData> = Omit<
    *
    * @example
    * populateCache: (member, list, key) =>
-   *   key.id === 'members' ? [...list, member] : list
+   *   list && key.id === 'members' ? [...list, member] : list
    */
   populateCache?:
     | boolean
-    | ((result: TResult, current: TData | undefined, key: CacheKey) => TData);
+    | ((
+        result: TResult,
+        current: TData | undefined,
+        key: CacheKey
+      ) => TData | undefined);
 
   /**
    * Whether to refetch the matched entries that are mounted.
@@ -244,22 +262,31 @@ export type MutateCacheOptions<TData = any, TResult = TData> = Omit<
  */
 export type ResetCacheOptions = {
   /**
+   * The cache that `mutate` belongs to, from the same `useSWRConfig()`.
+   *
+   * Required with `mutate` to also clear `useSWRInfinite` and `useSWRSubscription` data.
+   */
+  cache?: Cache;
+
+  /**
    * The scoped `mutate` to use instead of SWR's global one.
    *
-   * Required when the app sets a custom cache with `<SWRConfig value={{ provider }}>`.
+   * Required when the app sets a custom cache with `<SWRConfig value={{ provider }}>`:
+   * without it, the call changes nothing. Pass `cache` with it.
    */
   mutate?: ScopedMutator;
 
   /**
    * Whether to refetch the mounted entries after clearing them.
    *
-   * When false (default), the cache is left empty, as on logout.
-   * Set to true when the user stays, as on a tenant switch.
+   * When false (default), the cache is left empty: for a tenant switch that changes the
+   * keys in the same handler, since the new keys fetch on their own.
+   * Set to true when the keys stay the same, as on a role change, or already changed.
    *
    * @default false
    *
    * @example
-   * // Tenant switch: keep the user, refetch everything else
+   * // Role change: same keys, new answers
    * resetCache(['me'], { revalidate: true })
    */
   revalidate?: boolean;

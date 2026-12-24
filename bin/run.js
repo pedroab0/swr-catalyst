@@ -1,6 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { apply, FILES, FUNCTIONS, PACKAGE, plan, VERSION } from "./files.js";
@@ -27,8 +27,12 @@ Functions: ${Object.keys(FUNCTIONS).join(", ")}
 
 class UsageError extends Error {}
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
-const quote = (arg) => (/\s/.test(arg) ? JSON.stringify(arg) : arg);
-const older = (a, b) => a.localeCompare(b, undefined, { numeric: true }) < 0;
+const quote = (arg) =>
+  /^[\w@.,:/\\-]+$/.test(arg) ? arg : JSON.stringify(arg);
+/** "-zzz" sorts a release after its prereleases. */
+const rank = (v) => (v.includes("-") ? v : `${v}-zzz`);
+const older = (a, b) =>
+  rank(a).localeCompare(rank(b), "en", { numeric: true }) < 0;
 
 function parse(argv) {
   try {
@@ -44,7 +48,11 @@ function parse(argv) {
       },
     });
   } catch (error) {
-    const option = error.message.match(/'(-[^' ]+)/)?.[1];
+    const option = error.message
+      .match(/--[\w-]+|'(-[^' ]+)/)?.[0]
+      .replace("'", "");
+    if (/does not take/.test(error.message))
+      throw new UsageError(`${option} takes no value. Run with --help.`);
     throw new UsageError(
       error.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION"
         ? `Unknown option "${option}". Run with --help.`
@@ -52,6 +60,10 @@ function parse(argv) {
     );
   }
 }
+
+const findUp = (dir, file) =>
+  existsSync(join(dir, file)) ||
+  (dirname(dir) !== dir && findUp(dirname(dir), file));
 
 /** Warnings only: nothing is installed for the user. */
 function checkProject(cwd, ui) {
@@ -64,14 +76,20 @@ function checkProject(cwd, ui) {
   let swr = "0";
   try {
     swr = createRequire(join(cwd, "package.json"))("swr/package.json").version;
-  } catch {}
+  } catch {
+    // Yarn PnP, or not installed yet: trust the dependency already declared.
+    const { dependencies, peerDependencies } = JSON.parse(
+      readFileSync(join(cwd, "package.json"), "utf8")
+    );
+    if (dependencies?.swr ?? peerDependencies?.swr) return;
+  }
   if (older(swr, "2.3.0")) {
     const lock = [
       ["pnpm-lock.yaml", "pnpm add"],
       ["yarn.lock", "yarn add"],
       ["bun.lock", "bun add"],
       ["bun.lockb", "bun add"],
-    ].find(([file]) => existsSync(join(cwd, file)));
+    ].find(([file]) => findUp(cwd, file));
     warn(`Needs swr 2.3.0 or later: ${lock?.[1] ?? "npm i"} swr@latest`);
   }
 }
@@ -193,9 +211,15 @@ function validate({ command, cwd, dir, dirName, names }) {
       "No package.json here. Run this from your project root."
     );
   }
+  if (!dirName.trim()) {
+    throw new UsageError("--dir needs a value. Run with --help.");
+  }
+  if (existsSync(dir) && !statSync(dir).isDirectory()) {
+    throw new UsageError(`${dirName} is not a folder.`);
+  }
   const known = command === "add" ? FUNCTIONS : FILES;
   for (const name of names) {
-    if (!known[name]) {
+    if (!Object.hasOwn(known, name)) {
       const what = command === "add" ? "function" : "file";
       throw new UsageError(
         `Unknown ${what} "${name}". Available: ${Object.keys(known).join(", ")}`
@@ -267,11 +291,25 @@ async function main(argv, { cwd, stdin, stdout, ui }) {
     );
     return 0;
   }
-  const force = values.force && (names.length ? names : true);
-  const only = command !== "add" && names.length ? names : undefined;
+  const picked = add.length < Object.keys(FUNCTIONS).length ? add : [];
+  const named = names.length ? names : picked;
+  const force = values.force && (named.length ? named : true);
+  const only = command === "status" && names.length ? names : undefined;
   const entries = plan(dir, { add, force, only });
+  const newest = entries.find((e) => e.from && older(VERSION, e.from))?.from;
+  if (newest) {
+    throw new UsageError(
+      `These files are from ${newest}, newer than this CLI (${VERSION}). Run npx swr-catalyst@latest ${command}.`
+    );
+  }
   const dry = command === "status" || values["dry-run"];
-  if (!dry) apply(entries);
+  try {
+    if (!dry) apply(entries);
+  } catch (error) {
+    throw new Error(
+      `${error.message}\n   Some files may be written. Fix this and run the same command again.`
+    );
+  }
 
   ui.print(
     `${ui.cyan("◇")}  ${ui.bold(dirName)}${values["dry-run"] ? ui.dim("  dry run, nothing written") : ""}`

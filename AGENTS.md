@@ -7,7 +7,7 @@ TypeScript React/SWR library to refresh, update and read SWR data from anywhere 
 - `src/`: one folder per function (`utils/<name>/index.ts`, `hooks/useCache/`, `types/`), entrypoint `src/index.ts`, tests next to each file (`index.test.ts(x)`), shared test helpers in `src/testUtils/`.
 - `bin/`: the `npx swr-catalyst` CLI in plain ESM JavaScript (`cli.js`, `run.js`, `files.js`, `ui.js`), tested by `run.test.js`. It copies `src/` as published, following relative imports.
 - `examples/demo/`: Vite + React demo with Vitest tests (`src/App.test.tsx`) and Playwright E2E/a11y/visual tests (`e2e/`).
-- `docs/`: versioned maintainer and testing docs (`ci-cd.md`, `testing-and-coverage.md`).
+- `docs/`: user docs (`recipes.md`, `copied-code.md`, `migration-1.0.md`) and maintainer docs (`ci-cd.md`, `testing-and-coverage.md`). Not published to npm, so the README links to them with absolute GitHub URLs.
 - `.docs/` & `.specs/`: gitignored local notes and feature plans. Place any new non-public notes or plans here rather than in the repo root.
 
 ## Conventions & Gotchas
@@ -18,6 +18,7 @@ TypeScript React/SWR library to refresh, update and read SWR data from anywhere 
 - **Relative imports in `src/`**: no path aliases, so the CLI can copy the tree unchanged. A new internal file is picked up from its `from "./x"` imports.
 - **CLI**: no dependencies, Node built-ins only; user-facing text in English.
 - **Visual snapshots**: Playwright maintains separate `*-darwin.png` (local macOS) and `*-linux.png` (CI Ubuntu) baselines; UI changes require updating both.
+- **Docs**: README, JSDoc and `docs/` repeat the same examples. Change them together, and type-check every example you touch.
 - **Commits**: Conventional Commits (`feat:`, `fix:`, `chore:`, `test:`, `docs:`).
 
 ## Preflight

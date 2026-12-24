@@ -227,6 +227,11 @@ export function extractSWRKey(cacheKey: Arguments): SWRKey | null {
     return key;
   }
 
+  // A failed JSON.parse is slow, and most keys of an app are plain strings.
+  if (!cacheKey.startsWith("{")) {
+    return null;
+  }
+
   try {
     const parsed: unknown = JSON.parse(cacheKey);
     if (isValidKeyObject(parsed)) {

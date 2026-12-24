@@ -26,11 +26,13 @@ Runs on `dependabot[bot]` pull requests to `main`. Executes `npm run lint:fix` a
 ### Publish Package (`.github/workflows/publish.yml`)
 Runs when a GitHub Release is `published` (also when a draft is published later):
 
-- **`test-and-build`**: runs `npm run test:coverage` and `npm run build`, uploading `dist/`.
+- **`test-and-build`**: stops if the Release tag is not `v` plus the version in `package.json`; then runs `npm run test:coverage` and `npm run build`, uploading `dist/`. It has no publish credentials.
 - **`publish-npm`**: publishes `swr-catalyst` to npm with `--provenance`.
 - **`publish-gpr`**: publishes `@pedroab0/swr-catalyst` to GitHub Packages with `--provenance --access public`.
 
-Both publish a Release marked as *pre-release* under the `next` tag, and any other under `latest`.
+The two publish jobs hold the credentials, so they run no `npm ci` and no package scripts (`--ignore-scripts`): they publish the `dist/` that was tested. Actions are pinned by commit SHA, with the version in a comment that Dependabot updates.
+
+Both publish a Release marked as *pre-release* under the `next` tag. Any other gets no `--tag`, so npm uses `latest` and refuses a pre-release version or one older than the current `latest`. To publish a fix for an older line, publish it by hand with its own `--tag`.
 
 ### Dependabot (`.github/dependabot.yml`)
 Weekly updates (Mondays) for `github-actions` and `npm`. Groups `minor`/`patch` dev-dependency updates (excluding `react`, `react-dom`, `swr`) and ignores semver-major updates for `react` and `swr` peer dependencies.

@@ -84,7 +84,7 @@ describe("add", () => {
     const { code, out } = await cli(["add"]);
     expect(code).toBe(0);
     expect(copied()).toEqual(ALL);
-    expect(out).toContain("9 files copied");
+    expect(out).toContain("11 files copied");
     expect(out).not.toContain("\x1b");
     expect(readFileSync(file("types"), "utf8")).toMatch(
       new RegExp(`^// swr-catalyst@${VERSION} [0-9a-f]{12}\\n\\n`)
@@ -375,4 +375,73 @@ it("offers every function src/index.ts exports", () => {
       (name) => FILES[name]
     )
   ).toBe(true);
+});
+
+describe("review 2026-12-23", () => {
+  const DOWN = "\x1b[B";
+  it("add --force in the menu overwrites only what is checked", async () => {
+    await cli(["add"]);
+    editedFile("resetCache");
+    await cli(["add", "--force"], { keys: [DOWN, DOWN, " ", "\r"], tty: true });
+    expect(body("resetCache")).toContain("mine");
+  });
+  it("stops warning about an edited index once it has every export", async () => {
+    await cli(["add", "resetCache"]);
+    editedFile("index");
+    const { out } = await cli(["add", "useCache"]);
+    const line = out.match(/export \{ useCache \}.*/)[0];
+    edit("index", (code) => `${code}${line}\n`);
+    expect((await cli(["update"])).out).not.toContain("NOT UPDATED");
+    expect((await cli(["status"])).code).toBe(0);
+  });
+  it("refuses files from a newer version", async () => {
+    await cli(["add"]);
+    fromOld("resetCache");
+    edit("resetCache", (code) => code.replace("@0.9.0", "@99.0.0"));
+    const before = readFileSync(file("resetCache"), "utf8");
+    expect((await cli(["update"])).code).toBe(1);
+    expect(readFileSync(file("resetCache"), "utf8")).toBe(before);
+  });
+  it.each([
+    ["BOM", (code) => `\uFEFF${code}`, "="],
+    ["use client above", (code) => `"use client";\n${code}`, "~"],
+  ])("finds the header with %s", async (_, fn, symbol) => {
+    await cli(["add"]);
+    edit("useCache", fn);
+    expect((await cli(["status"])).out).toContain(`${symbol} hooks/useCache`);
+  });
+  it.each([
+    ["mutateMatching", '.join(", ")', '.join(",")'],
+    ["extractSWRKey", "input[i] === '\"'", 'input[i] === "\'"'],
+  ])("sees an edit inside a string of %s", async (id, from, to) => {
+    await cli(["add"]);
+    edit(id, (code) => code.replace(from, to));
+    expect((await cli(["status"])).out).toContain(`~ utils/${id}`);
+  });
+  it("still reads the hash 1.0.0 wrote", async () => {
+    await cli(["add", "extractSWRKey"]);
+    writeFileSync(
+      file("types"),
+      "// swr-catalyst@1.0.0 23b044909a12\n\nexport type A = 'x, y';\n"
+    );
+    expect((await cli(["status"])).out).toContain("↑ types/index.ts");
+  });
+  it("updates the files a named one depends on", async () => {
+    await cli(["add"]);
+    fromOld("mutateById");
+    fromOld("mutateMatching");
+    await cli(["update", "mutateById"]);
+    expect(body("mutateMatching")).not.toContain("// old");
+  });
+  it.each([
+    [["add", "constructor"], 'Unknown function "constructor"'],
+    [["update", "toString"], 'Unknown file "toString"'],
+    [["add", "--dir="], "--dir needs a value"],
+    [["add", "--force=yes"], "--force takes no value"],
+    [["add", "--dir", "package.json"], "package.json is not a folder"],
+  ])("%j", async (argv, message) => {
+    const { code, out } = await cli(argv);
+    expect(code).toBe(1);
+    expect(out).toContain(message);
+  });
 });

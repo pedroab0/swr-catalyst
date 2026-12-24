@@ -1,7 +1,10 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
 import type {
   CacheTarget,
   MutateCacheData,
   MutateCacheOptions,
+  TypedTarget,
 } from "../../types";
 
 import { matchesTarget } from "../matchesTarget";
@@ -14,7 +17,7 @@ import { mutateMatching } from "../mutateMatching";
  * narrowed by `params`. It's useful for refreshing data from a distant part of the app
  * after a change, without knowing the exact key.
  *
- * Same signature as SWR's `mutate`, except that `data` `undefined` never clears the cache.
+ * Same signature as SWR's `mutate`, except that passing `undefined` as `data` never clears the cache.
  *
  * @template TData - The type of the cached data
  * @template TResult - The type of the value to write (defaults to `TData`)
@@ -55,19 +58,23 @@ import { mutateMatching } from "../mutateMatching";
  * @remarks
  * - Only matches keys in the `SWRKey` format; other keys are ignored
  * - Only reaches entries of a mounted `useSWR`, or one mounted before, since SWR stores
- *   the original key only then. `useSWRInfinite` keys are never reached
+ *   the original key only then. Pages of `useSWRInfinite` may be written, but its
+ *   list is not updated
  * - In development, warns when the same value is written to more than one entry
  */
 // biome-ignore lint/suspicious/noExplicitAny: same default as SWR's mutate.
 export function mutateById<TData = any, TResult = TData>(
-  targets: CacheTarget | CacheTarget[],
+  targets: TypedTarget<TData> | null | readonly (CacheTarget | null)[],
   data?: MutateCacheData<TData, TResult>,
   options?: MutateCacheOptions<TData, TResult>
 ): Promise<void> {
   const targetList = [targets].flat();
 
   return mutateMatching(
-    (key) => targetList.some((target) => matchesTarget(key, target)),
+    (key) =>
+      targetList.some(
+        (target) => target !== null && matchesTarget(key, target)
+      ),
     data,
     options
   );

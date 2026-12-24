@@ -6,11 +6,18 @@
     "swr",
     "react",
     "cache",
+    "mutate",
     "revalidation",
     "invalidation",
+    "cache-invalidation",
+    "optimistic-updates",
+    "optimistic-ui",
     "multi-tenant",
+    "react-hooks",
+    "data-fetching",
     "stale-while-revalidate"
   ],
+  "homepage": "https://swr-catalyst-demo.vercel.app/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pedroab0/swr-catalyst.git"

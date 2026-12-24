@@ -1,6 +1,6 @@
 import { act, render, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import type { ScopedMutator } from "swr";
 import useSWR, { unstable_serialize, useSWRConfig } from "swr";
 import type { MockInstance } from "vitest";
@@ -181,32 +181,103 @@ describe("useCache", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it("by id, mounted before an entry created in a later commit: finds it on its next render (documented limit)", async () => {
-    let showFetcher!: () => void;
-    let rerenderReader!: () => void;
+  it.each<[string, CacheTarget]>([
+    ["id", "members"],
+    ["partial params", { id: "members", params: { tenant: "t1" } }],
+    [
+      "full key with another group order",
+      { ...members, group: ["billing", "members"] } as CacheTarget,
+    ],
+  ])(
+    "by %s, follows an entry created in a later commit, outside the reader",
+    async (_name, target) => {
+      let login!: () => void;
+      const out: unknown[] = [];
+      const Page = () => {
+        const [on, setOn] = useState(false);
+        login = () => setOn(true);
+        useSWR(on ? members : null, () => "list");
+        return null;
+      };
+      mount(
+        <>
+          <Reader out={out} target={target} />
+          <Page />
+        </>
+      );
+      await act(async () => login());
+      await act(() => wait());
+      expect(out.at(-1)).toBe("list");
+    }
+  );
+
+  it("by id, a second entry created later makes it ambiguous instead of keeping the old data", async () => {
+    let next!: () => void;
     const out: unknown[] = [];
-    const ReaderHost = () => {
-      const [, setCount] = useState(0);
-      rerenderReader = () => setCount((count) => count + 1);
-      return <Reader out={out} target="members" />;
-    };
-    const FetcherHost = () => {
-      const [on, setOn] = useState(false);
-      showFetcher = () => setOn(true);
-      return on ? <Fetcher swrKey={members} value={() => "list"} /> : null;
+    const Page = () => {
+      const [tenant, setTenant] = useState("A");
+      next = () => startTransition(() => setTenant("B"));
+      return (
+        <Fetcher
+          swrKey={{ id: "company", params: { tenant } }}
+          value={() => tenant}
+        />
+      );
     };
     mount(
       <>
-        <ReaderHost />
-        <FetcherHost />
+        <Reader out={out} target="company" />
+        <Page />
       </>
     );
-    await act(async () => showFetcher());
+    await act(() => wait());
+    expect(out.at(-1)).toBe("A");
+    await act(async () => next());
     await act(() => wait());
     expect(out.at(-1)).toBeUndefined();
+  });
 
-    await act(async () => rerenderReader());
+  it("a whole key picks its own entry among the ones with more params", async () => {
+    const out: unknown[] = [];
+    const plain = { id: "list", params: { page: 1 } };
+    mount(
+      <>
+        <Fetcher swrKey={plain} value={() => "plain"} />
+        <Fetcher
+          swrKey={{ id: "list", params: { page: 1, q: "x" } }}
+          value={() => "filtered"}
+        />
+        <Reader out={out} target={plain} />
+      </>
+    );
+    await act(() => wait());
+    expect(out.at(-1)).toBe("plain");
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("by id, finds an entry written before any useSWR", async () => {
+    const out: unknown[] = [];
+    const view = mount(<Reader out={out} target="members" />);
+    await act(async () => {
+      await view.mutate()(members, "list", false);
+    });
     expect(out.at(-1)).toBe("list");
+  });
+
+  it("does not loop next to a key that changes on every render", async () => {
+    let renders = 0;
+    const Unstable = () => {
+      renders += 1;
+      if (renders > 50) {
+        throw new Error("render loop");
+      }
+      useCache("unstable");
+      useSWR({ id: "unstable", params: { renders } }, null);
+      return null;
+    };
+    mount(<Unstable />);
+    await act(() => wait());
+    expect(renders).toBeLessThan(5);
   });
 
   it("follows key changes and null", async () => {
