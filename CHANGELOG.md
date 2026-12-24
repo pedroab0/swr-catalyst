@@ -4,6 +4,29 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- `resetCache` accepts `cache`, which comes with the scoped `mutate` in `useSWRConfig()`. Pass both with a custom provider
+- `SWRKey<Params, Data>` types the cached data, and `useCache` infers it from the key
+- A development warning when a call reaches nothing because SWR's global cache is empty, as with a custom provider and no `mutate`
+- [Recipes](docs/recipes.md) and a guide to the [copied code](docs/copied-code.md)
+
+### Changed
+
+- A promise or function that returns `undefined` no longer clears the data. Use `clear: true`
+- Bundle size went from 1.6 kB to 2.1 kB gzipped
+
+### Fixed
+
+- `resetCache` and `clear: true` left the old data on screens that had mounted with it already cached, such as after going back to a page
+- `resetCache` did not clear `useSWRInfinite`, `useSWRSubscription`, unused `preload()` responses, or the data kept by `keepPreviousData` (the last one needs SWR 2.5)
+- After `resetCache`, a screen that came back within 2 seconds stayed empty
+- `resetCache` cleared preserved ids written with `mutate(key, data)` before any `useSWR`
+- An error thrown by `optimisticData` or `populateCache` blocked every later fetch of the entry
+- `clear: true` with `data` could write after a later `resetCache`
+- `useCache` did not find entries created after it mounted
+- CLI: edits inside strings and comments were lost on `update`, an older CLI replaced newer files, and `add --force` from the menu overwrote functions you had unchecked
+
 ## [1.0.0] - 2026-12-16
 
 swr-catalyst now does only what SWR doesn't: refresh, update and read the cache by `id` and group. Read the [migration guide](docs/migration-1.0.md).
@@ -11,6 +34,7 @@ swr-catalyst now does only what SWR doesn't: refresh, update and read the cache 
 ### Breaking
 
 - Removed `useSWRCreate`, `useSWRUpdate`, `useSWRDelete`, `useStableKey`, `swrMutate`, `swrGetCache`, `to`, `MutationError` and `isMutationError`. Use SWR's `useSWRMutation` or `mutateById` with a promise, `mutate` and `try/catch`
+- Removed the types `MutateOptions`, `CreateFunction`, `UpdateFunction`, `DeleteFunction`, `MutationOperation` and `MutationErrorContext`
 - `SWRKey.data` is now `params`, and optional
 - `mutateById` and `mutateByGroup` take `(target, data?, options?)`, like SWR's `mutate`. The scoped `mutate` moved into `options`, and passing `data` now revalidates by default
 - `undefined` data never clears the cache: pass `clear: true`
