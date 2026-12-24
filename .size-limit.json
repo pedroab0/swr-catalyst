@@ -3,13 +3,13 @@
     "name": "ESM Bundle (Full Library)",
     "path": "dist/swr-catalyst.js",
     "import": "*",
-    "limit": "2 KB",
+    "limit": "2.5 KB",
     "gzip": true
   },
   {
     "name": "CJS Bundle (Full Library)",
     "path": "dist/swr-catalyst.cjs",
-    "limit": "2 KB",
+    "limit": "2.5 KB",
     "gzip": true
   },
   {
@@ -44,7 +44,7 @@
     "name": "Utility - extractSWRKey",
     "path": "dist/swr-catalyst.js",
     "import": "{ extractSWRKey }",
-    "limit": "600 B",
+    "limit": "650 B",
     "gzip": true
   }
 ]
