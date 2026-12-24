@@ -1,7 +1,7 @@
 /* Cache strip */
 .cache {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 8px 14px;
   padding: 12px 16px;
   background: var(--sunken);
@@ -21,6 +21,8 @@
   border-radius: 6px;
   padding: 3px 8px;
   display: inline-flex;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   gap: 6px;
   align-items: center;
 }
@@ -46,6 +48,6 @@
 }
 @media (max-width: 560px) {
   .cache {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }

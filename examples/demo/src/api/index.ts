@@ -18,15 +18,20 @@ const latency = () =>
   );
 
 async function request<T>(write: boolean, run: (s: Session) => T) {
+  // Taken before the wait, like the token a real request leaves with.
+  const sent = session;
+  const fails = write && failNext;
+  if (write) {
+    failNext = false;
+  }
   await latency();
-  if (!session) {
+  if (!sent) {
     throw new ApiError(401, "Not logged in");
   }
-  if (write && failNext) {
-    failNext = false;
+  if (fails) {
     throw new ApiError(500, "Internal Server Error");
   }
-  return structuredClone(run(session));
+  return structuredClone(run(sent));
 }
 
 function read<T>(resource: string, run: (s: Session) => T) {

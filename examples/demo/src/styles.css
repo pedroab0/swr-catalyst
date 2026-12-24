@@ -129,3 +129,20 @@ select:disabled {
     grid-template-columns: 1fr;
   }
 }
+/* Forced colours drop backgrounds and shadows: keep what they say. */
+@media (forced-colors: active) {
+  .panel[data-lit] {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
+  .list button[aria-pressed="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .dot,
+  .g,
+  .state::before {
+    forced-color-adjust: none;
+  }
+}

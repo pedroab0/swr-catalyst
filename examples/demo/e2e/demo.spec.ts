@@ -25,6 +25,8 @@ test.describe("swr-catalyst demo", () => {
     await page.getByLabel("Fail next").check();
     await page.getByRole("button", { name: "Add member" }).click();
     await expect(lastCall(page)).toContainText("Failed with 500");
+    // The highlight fades in 900 ms, and axe would read the contrast of a frame in between.
+    await page.waitForFunction(() => document.getAnimations().length === 0);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   });
 
