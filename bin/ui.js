@@ -29,7 +29,7 @@ export function pick(stdin, stdout, { hint, options, title }) {
   const draw = (active) =>
     options.map(([name, description], i) =>
       ui.row(
-        `${active && i === cursor ? ui.cyan("›") : " "} ${checked[i] ? ui.green("◼") : ui.dim("◻")} ${name.padEnd(width)}  ${ui.dim(description)}`
+        `${active && i === cursor ? ui.cyan("›") : " "} ${checked[i] ? ui.green("◼") : ui.dim("◻")} ${name.padEnd(width)}  ${stdout.columns < 60 ? "" : ui.dim(description)}`
       )
     );
   const redraw = (active) => {

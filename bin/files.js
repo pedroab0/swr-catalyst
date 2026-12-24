@@ -40,17 +40,32 @@ const visit = (rel) => {
 importsOf("index.ts").forEach(visit);
 FILES.index = { deps: [], rel: "index.ts" };
 
+/** Comments, strings, then what formatters add or drop. */
+const TOKENS =
+  /(\/\/.*|\/\*[\s\S]*?\*\/)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|\s+|;/g;
 /** Formatter changes (spaces, semicolons, quotes, trailing commas, parens) don't count as edits. */
 const normalize = (code) =>
+  code
+    .replace(TOKENS, (_, comment, text) => {
+      if (comment) return comment.replace(/\s+/g, "");
+      return text ? `"${text.slice(1, -1).replace(/\\(['"])/g, "$1")}"` : "";
+    })
+    .replace(/,(?=[)\]}>])/g, "")
+    .replace(/([=(<:,])[|&](?![|&])/g, "$1")
+    .replace(/\((\w+)\)=>/g, "$1=>")
+    .replace(/return\((.*?)\)\}/g, "return$1}");
+/** How 1.0.0 hashed. Never change it: it is what those files carry in the header. */
+const normalizeV1 = (code) =>
   code
     .replace(/\s+|;/g, "")
     .replace(/'/g, '"')
     .replace(/,(?=[)\]}>])/g, "")
     .replace(/([=(<:,])\|/g, "$1")
     .replace(/\((\w+)\)=>/g, "$1=>");
-export const hash = (code) =>
-  createHash("sha256").update(normalize(code)).digest("hex").slice(0, 12);
-const HEADER = /^\/\/ swr-catalyst@(\S+) ([0-9a-f]{12})\r?\n/;
+const sha = (text) =>
+  createHash("sha256").update(text).digest("hex").slice(0, 12);
+export const hash = (code) => sha(normalize(code));
+const HEADER = /^\uFEFF?\/\/ swr-catalyst@(\S+) ([0-9a-f]{12})[^\S\n]*$/m;
 
 const indexFor = (functions) =>
   read("index.ts")
@@ -60,6 +75,16 @@ const indexFor = (functions) =>
       return !name || functions.includes(name);
     })
     .join("\n");
+
+/** `[name, line]` of each export of an index, types included. */
+const exportsOf = (code) =>
+  [...code.matchAll(/^export (type )?\{([^}]+)\} (from .*)/gm)].flatMap(
+    ([, type = "", names, from]) =>
+      (names.match(/\w+/g) ?? []).map((name) => [
+        name,
+        `export ${type}{ ${name} } ${from}`,
+      ])
+  );
 
 /**
  * Reads `dir` and decides what to do with each file. Writes nothing.
@@ -95,21 +120,24 @@ export function plan(dir, { add = [], only, force = false } = {}) {
 
     const current = readFileSync(path, "utf8");
     const header = current.match(HEADER);
-    const now = hash(header ? current.slice(header[0].length) : current);
+    const body = current.replace(HEADER, "");
+    const now = hash(body);
     let state = "edited";
     if (now === entry.hash) state = "current";
     else if (!header) state = "foreign";
-    else if (now === header[2]) state = "outdated";
+    else if ([now, sha(normalizeV1(body))].includes(header[2]))
+      state = "outdated";
     else if (header[2] !== entry.hash) state = "news";
     const forced =
       force === true || (Array.isArray(force) && force.includes(id));
     const missing =
       id === "index"
-        ? content
-            .split("\n")
-            .filter((line) => line.startsWith("export {"))
-            .filter((line) => !normalize(current).includes(normalize(line)))
+        ? exportsOf(content)
+            .filter(([name]) => !new RegExp(`\\b${name}\\b`).test(current))
+            .map(([, line]) => line)
         : [];
+    // The index changes with the functions copied: with every export there, nothing was missed.
+    if (id === "index" && state === "news" && !missing.length) state = "edited";
     return {
       ...entry,
       from: header?.[1],
